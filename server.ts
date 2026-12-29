@@ -44,7 +44,7 @@ var RAILWAY_URL = process.env.RAILWAY_PUBLIC_DOMAIN
   : process.env.RAILWAY_STATIC_URL || "";
 var PUBLIC_URL = String(process.env.RENDER_EXTERNAL_URL || RAILWAY_URL || process.env.PUBLIC_URL || "").replace(/\/+$/, "");
 // APK publicado na aba Releases do GitHub (usado quando o arquivo nao esta na pasta local).
-var APK_RELEASE_URL = "https://github.com/fullripdead/zona-zero-battle-royale-3d/releases/download/v8.4.41/ZonaZero_v8.4.41_Android.apk";
+var APK_RELEASE_URL = "https://github.com/fullripdead/zona-zero-battle-royale-3d/releases/download/v8.4.42/ZonaZero_v8.4.42_Android.apk";
 function compareApkNamesDesc(a, b) {
   const pa = (a.match(/v([\d.]+)/) || ["", "0"])[1].split(".").map(Number);
   const pb = (b.match(/v([\d.]+)/) || ["", "0"])[1].split(".").map(Number);

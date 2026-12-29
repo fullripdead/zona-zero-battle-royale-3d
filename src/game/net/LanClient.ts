@@ -274,6 +274,9 @@ function isPrivateOrLocalHost(host: string): boolean {
   );
 }
 
+/** Servidor público (Railway) usado pelo navegador e pelo app instalado. */
+export const PUBLIC_ONLINE_SERVER_URL = 'https://zona-zero-battle-royale-3d-production.up.railway.app';
+
 export function isCloudSignalingUrl(rawUrl: string): boolean {
   try {
     const u = new URL(rawUrl);

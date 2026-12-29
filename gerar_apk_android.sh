@@ -1,13 +1,15 @@
 #!/usr/bin/env bash
 set -e
 
-echo "============================================================================"
-echo "  ZONA ZERO v8.4.41 - COMPILADOR DIRETO DE APK ANDROID (SEM ERROS DE GRADLE)"
-echo "  Gera ZonaZero_v8.4.41_Android.apk assinado (v1+v2+v3) pronto para instalar"
-echo "============================================================================"
-
 ROOT_DIR="$(cd "$(dirname "$0")" && pwd)"
 cd "$ROOT_DIR"
+APP_VERSION="$(sed -n "s/.*APP_VERSION = '\([0-9.]*\)'.*/\1/p" src/version.ts | head -1)"
+APK_NAME="ZonaZero_v${APP_VERSION}_Android.apk"
+
+echo "============================================================================"
+echo "  ZONA ZERO v${APP_VERSION} - COMPILADOR DIRETO DE APK ANDROID (SEM ERROS DE GRADLE)"
+echo "  Gera ${APK_NAME} assinado (v1+v2+v3) pronto para instalar"
+echo "============================================================================"
 
 echo "[1/5] Compilando ativos 3D de produção (dist/)..."
 npm run build
@@ -188,14 +190,14 @@ java -Xmx1024M -Xss1m \
   --v1-signing-enabled true \
   --v2-signing-enabled true \
   --v3-signing-enabled true \
-  --out "$ROOT_DIR/ZonaZero_v8.4.41_Android.apk" \
+  --out "$ROOT_DIR/$APK_NAME" \
   "$BUILD_WORK/aligned.apk"
 
-cp "$ROOT_DIR/ZonaZero_v8.4.41_Android.apk" "$ROOT_DIR/public/ZonaZero_v8.4.41_Android.apk"
+cp "$ROOT_DIR/$APK_NAME" "$ROOT_DIR/public/$APK_NAME"
 rm -rf "$BUILD_WORK"
 
-APK_SIZE="$(du -h "$ROOT_DIR/ZonaZero_v8.4.41_Android.apk" | cut -f1)"
+APK_SIZE="$(du -h "$ROOT_DIR/$APK_NAME" | cut -f1)"
 echo "============================================================================"
 echo "  SUCESSO! APK COMPILADO E ASSINADO COM ZERO ERROS:"
-echo "  Arquivo: $ROOT_DIR/ZonaZero_v8.4.41_Android.apk ($APK_SIZE)"
+echo "  Arquivo: $ROOT_DIR/$APK_NAME ($APK_SIZE)"
 echo "============================================================================"

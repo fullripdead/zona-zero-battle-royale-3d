@@ -35,6 +35,7 @@ import {
   LanClient,
   LanDiscoveredPeer,
   LanTransportMode,
+  PUBLIC_ONLINE_SERVER_URL,
   scanWifiLanForPeers,
 } from './game/net/LanClient';
 import { createDefaultInventory } from './game/systems/LootSystem';
@@ -57,7 +58,7 @@ import {
 } from './game/types';
 
 // Servidor público usado automaticamente pelo app instalado (PC/Android) quando há internet.
-const DEFAULT_ONLINE_SERVER_URL = 'https://zona-zero-battle-royale-3d-production.up.railway.app';
+const DEFAULT_ONLINE_SERVER_URL = PUBLIC_ONLINE_SERVER_URL;
 
 const INITIAL_HUD: HudSnapshot = {
   phase: 'LOBBY',
@@ -401,6 +402,7 @@ export default function App() {
     let engine: GameEngine | null = null;
     let client: LanClient | null = null;
     let onKey: ((e: KeyboardEvent) => void) | null = null;
+    let onlineRetryTimer: number | null = null;
 
     const boot = async () => {
       try {
@@ -517,22 +519,63 @@ export default function App() {
         !isCloudSignalingUrl(window.location.origin) &&
         typeof navigator !== 'undefined' &&
         navigator.onLine !== false;
-      if (localShell) {
+      const pingOnlineServer = async (timeoutMs: number): Promise<boolean> => {
         try {
           const ctrl = new AbortController();
-          const timer = window.setTimeout(() => ctrl.abort(), 2500);
+          const timer = window.setTimeout(() => ctrl.abort(), timeoutMs);
           const resp = await fetch(`${DEFAULT_ONLINE_SERVER_URL}/api/ping`, {
             signal: ctrl.signal,
             cache: 'no-store',
           });
           clearTimeout(timer);
-          if (resp.ok && !cancelled) {
-            lan.setServerBase(DEFAULT_ONLINE_SERVER_URL);
-            setLanServerUrl(lan.getServerBaseUrl());
-            setLanIsCustomServer(lan.isUsingCustomServer());
-          }
+          return resp.ok;
         } catch {
-          // Offline ou servidor fora do ar: segue no servidor local.
+          return false;
+        }
+      };
+
+      const switchToOnlineServer = (): void => {
+        if (!lan.setServerBase(DEFAULT_ONLINE_SERVER_URL)) return;
+        lan.connectToServer(DEFAULT_ONLINE_SERVER_URL);
+        setLanServerUrl(lan.getServerBaseUrl());
+        setLanIsCustomServer(lan.isUsingCustomServer());
+        setLanError(null);
+      };
+
+      if (localShell) {
+        // Primeira tentativa rápida para o jogo abrir sem espera.
+        let online = false;
+        if (!cancelled) online = await pingOnlineServer(2500);
+        if (online && !cancelled) {
+          lan.setServerBase(DEFAULT_ONLINE_SERVER_URL);
+          setLanServerUrl(lan.getServerBaseUrl());
+          setLanIsCustomServer(lan.isUsingCustomServer());
+        } else if (!cancelled) {
+          // Rede lenta ou servidor acordando: abre no servidor local e continua tentando
+          // em segundo plano. Quando o servidor responder, entra na sala pública sozinho.
+          let attempts = 0;
+          const retryOnline = async (): Promise<void> => {
+            onlineRetryTimer = null;
+            if (cancelled || lanClientRef.current !== lan) return;
+            if (autoJoinCancelledRef.current) return;
+            if (lan.getServerBaseUrl() !== window.location.origin) return;
+            if (phaseRef.current !== 'LOBBY') return;
+            attempts++;
+            const onlineOk =
+              (typeof navigator === 'undefined' || navigator.onLine !== false) &&
+              (await pingOnlineServer(6000));
+            if (cancelled || lanClientRef.current !== lan) return;
+            if (autoJoinCancelledRef.current || lan.getServerBaseUrl() !== window.location.origin) return;
+            if (phaseRef.current !== 'LOBBY') return;
+            if (onlineOk) {
+              switchToOnlineServer();
+              return;
+            }
+            if (attempts < 20) {
+              onlineRetryTimer = window.setTimeout(() => void retryOnline(), 4000);
+            }
+          };
+          onlineRetryTimer = window.setTimeout(() => void retryOnline(), 3000);
         }
       }
       const initialLook = getCareerAppearance(initialCareer);
@@ -584,6 +627,7 @@ export default function App() {
 
     return () => {
       cancelled = true;
+      if (onlineRetryTimer !== null) window.clearTimeout(onlineRetryTimer);
       if (onKey) window.removeEventListener('keydown', onKey);
       client?.disconnect();
       engine?.dispose();
@@ -848,6 +892,7 @@ export default function App() {
             onScanWifiLan: handleScanWifiLan,
             onConnectServer: (url) => {
               setLanError(null);
+              if (url && isCloudSignalingUrl(url)) autoJoinCancelledRef.current = false;
               if (lanClientRef.current?.connectToServer(url)) {
                 setLanServerUrl(lanClientRef.current.getServerBaseUrl());
                 setLanIsCustomServer(lanClientRef.current.isUsingCustomServer());

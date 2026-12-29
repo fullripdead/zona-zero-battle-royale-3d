@@ -4,6 +4,7 @@ import {
   isCloudSignalingUrl,
   LanDiscoveredPeer,
   LanTransportMode,
+  PUBLIC_ONLINE_SERVER_URL,
 } from '../game/net/LanClient';
 import {
   BotDifficulty,
@@ -582,6 +583,15 @@ export const LanLobbyPanel: React.FC<LanLobbyPanelProps> = ({
                 {scanningLan ? 'Buscando no Wi-Fi...' : 'Buscar Salas no Wi-Fi'}
               </button>
             )}
+            {!isOnlineServer && (
+              <button
+                type="button"
+                onClick={() => onConnectServer(PUBLIC_ONLINE_SERVER_URL)}
+                className="rounded border border-sky-500/50 bg-sky-500/15 px-2.5 py-1.5 text-xs font-bold text-sky-300 hover:bg-sky-500/25"
+              >
+                Jogar Online
+              </button>
+            )}
             <button
               type="button"
               onClick={() => copyText(isOnlineServer ? primaryLanOrigin : primaryLanIp, 'ip')}
@@ -759,7 +769,7 @@ export const LanLobbyPanel: React.FC<LanLobbyPanelProps> = ({
                   ? 'Varrendo toda a rede Wi-Fi para encontrar salas abertas...'
                   : isOnlineServer
                     ? 'Nenhuma sala aberta agora. Crie uma sala ao lado ou peça o código de 4 dígitos para um amigo.'
-                    : 'Nenhuma sala encontrada ainda. Crie uma sala ao lado ou clique em "Buscar Salas no Wi-Fi".'}
+                    : 'Nenhuma sala encontrada ainda. Clique em "Jogar Online" para entrar na sala pública pela internet, crie uma sala ao lado ou clique em "Buscar Salas no Wi-Fi".'}
               </div>
             ) : (
               allDiscoveredRooms.map((r) => (
