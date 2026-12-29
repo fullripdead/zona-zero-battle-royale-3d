@@ -605,6 +605,9 @@ export class LanRoomManager {
 
   // Colisores do mapa (prédios, casas, muros) fornecidos pelo host para os bots e animais do servidor
   private colliderGrid = new Map<string, ServerBox[]>();
+  /** Sala/dono que enviou o último mapa de colisores (evita reconstruir o grid a cada jogador). */
+  private colliderOwnerRoom: string | null = null;
+  private colliderOwnerId: string | null = null;
   private colliderCellSize = 32;
   private boxQueryBuf: ServerBox[] = [];
   private boxSeen = new Set<ServerBox>();
@@ -1074,6 +1077,21 @@ export class LanRoomManager {
 
     if (type === 'rooms:list') {
       sendJson(session.ws, { type: 'rooms:list', rooms: this.getRoomSummaries() });
+      return;
+    }
+
+    if (type === 'world:colliders') {
+      // Mapa de paredes/prédios enviado pelo cliente host: sem ele os bots e animais
+      // do servidor online atiram e andam através de casas e prédios.
+      const room = session.roomCode ? this.rooms.get(session.roomCode) : null;
+      if (!room || !room.players.has(session.id)) return;
+      if (!Array.isArray(msg.boxes) || msg.boxes.length === 0 || msg.boxes.length > 40000) return;
+      const fromSameOwner =
+        this.colliderOwnerRoom === room.code ? this.colliderOwnerId === session.id : true;
+      if (this.colliderGrid.size > 0 && !fromSameOwner) return;
+      this.colliderOwnerRoom = room.code;
+      this.colliderOwnerId = session.id;
+      this.setWorldColliders(msg.boxes as Array<[number, number, number, number, number, number]>);
       return;
     }
 

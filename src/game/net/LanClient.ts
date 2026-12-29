@@ -1154,14 +1154,33 @@ export class LanClient {
   }
 
   /**
-   * Envia ao simulador autoritativo (host local) o snapshot de colisores do mapa,
+   * Envia ao simulador autoritativo o snapshot de colisores do mapa,
    * para que bots e animais nunca atravessem casas/prédios nem atirem através de paredes.
+   * No servidor online (nuvem) o mapa vai pelo WebSocket; no host local vai direto na memória.
    */
   public provideWorldColliders(
     boxes: Array<[number, number, number, number, number, number]>
   ): void {
-    if (!this.localHost) return;
-    this.localHost.setWorldColliders(boxes);
+    if (!Array.isArray(boxes) || boxes.length === 0) return;
+    if (this.localHost) {
+      this.localHost.setWorldColliders(boxes);
+      return;
+    }
+    if (!isCloudSignalingUrl(this.getServerBaseUrl())) return;
+    // Arredonda para 0,1 m: o pacote fica bem menor e a colisão continua precisa.
+    const round1 = (v: number): number => Math.round(v * 10) / 10;
+    const compact = boxes.map(
+      (b) =>
+        [round1(b[0]), round1(b[1]), round1(b[2]), round1(b[3]), round1(b[4]), round1(b[5])] as [
+          number,
+          number,
+          number,
+          number,
+          number,
+          number,
+        ]
+    );
+    this.sendSignaling({ type: 'world:colliders', boxes: compact }, true);
   }
 
   public joinRoom(codeOrInput: string, targetHostUrl?: string): void {
