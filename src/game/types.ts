@@ -863,5 +863,9 @@ export interface LanBotNetState {
   skinIdx: number;
   /** Time do bot no TDM online. */
   teamId?: number;
+  /** Empurrão do corpo ao morrer (direção do disparo) para o ragdoll online. */
+  dvx?: number;
+  dvz?: number;
+  dh?: boolean;
 }
 

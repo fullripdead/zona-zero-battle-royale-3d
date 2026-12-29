@@ -1233,6 +1233,34 @@ export class BotSystem {
   }
 
   /** Sincroniza bots controlados pelo servidor durante uma partida LAN */
+  /** Inicia o ragdoll físico de um bot do servidor (online) onde ele caiu. */
+  private startServerBotRagdoll(b: BotAgent, dvx: number, dvz: number, headshot: boolean): boolean {
+    if (this.veryLow) return false;
+    b.rig.parachute.visible = false;
+    b.rig.group.position.copy(b.position);
+    b.rig.group.rotation.set(0, b.yaw, 0);
+    b.rig.group.visible = true;
+    setSubtreeVisible(b.rig.group, true);
+    for (let dm = 0; dm < b.detailMeshes.length; dm++) b.detailMeshes[dm].visible = true;
+    b.rig.group.updateMatrixWorld(true);
+    const len = Math.hypot(dvx, dvz);
+    const kick = len > 0.01 ? 4.6 : 0;
+    const started = this.ragdollPhys.start(b.id, b.rig, {
+      vx: dvx * kick + (Math.random() - 0.5) * 1.4,
+      vy: headshot ? 2.8 : 1.7,
+      vz: dvz * kick + (Math.random() - 0.5) * 1.4,
+      groundY: groundHeightAt(b.position.x, b.position.z),
+    });
+    if (!started) return false;
+    b.physRagdoll = true;
+    b.ragdoll = undefined;
+    b.deathTimer = 6.0;
+    b.state = 'DYING';
+    b.meshVisible = true;
+    b.rig.group.visible = true;
+    return true;
+  }
+
   public syncFromServer(
     serverBots: LanBotNetState[],
     playerPos: THREE.Vector3,
@@ -1243,6 +1271,21 @@ export class BotSystem {
     localTeamId = -1
   ): void {
     this.updateViewFrustum(camera);
+    // Timer dos ragdolls dos bots online (roda mesmo depois que o servidor para de enviar o morto).
+    for (let i = 0; i < this.bots.length; i++) {
+      const rb = this.bots[i];
+      if (rb.state === 'DYING' && rb.physRagdoll) {
+        rb.deathTimer -= dt;
+        if (rb.deathTimer <= 0) {
+          this.ragdollPhys.release(rb.id);
+          rb.physRagdoll = false;
+          rb.ragdoll = undefined;
+          rb.state = 'DEAD';
+          setSubtreeVisible(rb.rig.group, false);
+          rb.meshVisible = false;
+        }
+      }
+    }
     const seen = new Set<string>();
     const botById = new Map<string, BotAgent>();
     for (let i = 0; i < this.bots.length; i++) {
@@ -1355,41 +1398,9 @@ export class BotSystem {
         b.slideTimer = 0;
         if (b.state !== 'DEAD' && b.state !== 'DYING') {
           b.hp = 0;
-          // Corpo cai com ragdoll físico quando o abate acontece perto do jogador.
+          // Corpo cai com ragdoll físico na direção do disparo quando o abate acontece perto do jogador.
           const ragDistSq = b.position.distanceToSquared(playerPos);
-          let ragdollStarted = false;
-          if (!this.veryLow && ragDistSq <= 55 * 55) {
-            b.rig.group.position.copy(b.position);
-            b.rig.group.rotation.set(0, b.yaw, 0);
-            b.rig.group.visible = true;
-            setSubtreeVisible(b.rig.group, true);
-            for (let dm = 0; dm < b.detailMeshes.length; dm++) b.detailMeshes[dm].visible = true;
-            b.rig.group.updateMatrixWorld(true);
-            ragdollStarted = this.ragdollPhys.start(b.id, b.rig, {
-              vx: (Math.random() - 0.5) * 1.8,
-              vy: 1.4,
-              vz: (Math.random() - 0.5) * 1.8,
-              groundY: groundHeightAt(b.position.x, b.position.z),
-            });
-          }
-          if (ragdollStarted) {
-            b.physRagdoll = true;
-            b.ragdoll = undefined;
-            b.deathTimer = 6.0;
-            b.state = 'DYING';
-            b.meshVisible = true;
-            b.rig.group.visible = true;
-          } else {
-            b.state = 'DEAD';
-            setSubtreeVisible(b.rig.group, false);
-            b.meshVisible = false;
-          }
-        } else if (b.physRagdoll) {
-          b.deathTimer -= dt;
-          if (b.deathTimer <= 0) {
-            this.ragdollPhys.release(b.id);
-            b.physRagdoll = false;
-            b.ragdoll = undefined;
+          if (ragDistSq > 55 * 55 || !this.startServerBotRagdoll(b, sb.dvx ?? 0, sb.dvz ?? 0, Boolean(sb.dh))) {
             b.state = 'DEAD';
             setSubtreeVisible(b.rig.group, false);
             b.meshVisible = false;
@@ -1502,10 +1513,15 @@ export class BotSystem {
       for (let i = 0; i < this.bots.length; i++) {
         const b = this.bots[i];
         if (!seen.has(b.id) && b.state !== 'DEAD') {
-          if (b.physRagdoll) {
-            this.ragdollPhys.release(b.id);
-            b.physRagdoll = false;
-            b.ragdoll = undefined;
+          // Ragdoll em andamento continua até o timer (não some quando o servidor para de enviar o bot).
+          if (b.physRagdoll) continue;
+          // Sem snapshot de morte: cai com ragdoll se estiver perto do jogador.
+          if (
+            b.state !== 'PLANE' &&
+            b.position.distanceToSquared(playerPos) <= 55 * 55 &&
+            this.startServerBotRagdoll(b, 0, 0, false)
+          ) {
+            continue;
           }
           b.state = 'DEAD';
           setSubtreeVisible(b.rig.group, false);
@@ -1525,6 +1541,8 @@ export class BotSystem {
     for (let i = 0; i < this.bots.length; i++) {
       const b = this.bots[i];
       if (b.isTeammate || b.carriedByPlayer) continue;
+      // Bots online são autoritativos no servidor (lá eles já reagem ao tiro).
+      if (b.netSynced) continue;
       if (b.state === 'DEAD' || b.state === 'DYING' || b.state === 'PLANE') continue;
       if (b.position.distanceToSquared(origin) > 55 * 55) continue;
       if (Math.random() > 0.45) continue;

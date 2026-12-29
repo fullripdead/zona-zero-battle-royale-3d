@@ -1,8 +1,8 @@
 <?xml version="1.0" encoding="utf-8"?>
 <manifest xmlns:android="http://schemas.android.com/apk/res/android"
     package="com.zonazero.battleroyale3d"
-    android:versionCode="80444"
-     android:versionName="8.4.44">
+    android:versionCode="80445"
+     android:versionName="8.4.45">
 
     <uses-sdk
         android:minSdkVersion="21"

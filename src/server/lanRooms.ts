@@ -392,6 +392,34 @@ interface ServerBot {
   burstShotsLeft?: number;
   /** Alvo atual em cache para medir o atraso de reação. */
   targetKey?: string;
+  /** Munição na rajada atual e recarga (igual ao offline). */
+  ammoInMag?: number;
+  reloadTimer?: number;
+  /** Cura (bandagens) quando fica sem alvo e com vida baixa. */
+  healTimer?: number;
+  healCooldown?: number;
+  healCharges?: number;
+  /** Contorno de parede com histerese (igual ao offline). */
+  avoidDir?: number;
+  avoidTimer?: number;
+  /** Última posição conhecida do alvo (persegue ao perder a visão). */
+  lastSeenX?: number;
+  lastSeenZ?: number;
+  lastSeenTimer?: number;
+  /** Reação a tiro ouvido: vira para a origem e investiga. */
+  alertX?: number;
+  alertZ?: number;
+  alertTimer?: number;
+  /** Foi atingido recentemente (esquiva mais forte). */
+  hitTimer?: number;
+  /** Socorrista: aliado nocauteado que este bot vai reanimar. */
+  reviveTargetId?: string | null;
+  reviveTimer?: number;
+  /** Marcas de morte para o ragdoll no cliente. */
+  deathAt?: number;
+  deathVx?: number;
+  deathVz?: number;
+  deathHeadshot?: boolean;
 }
 
 interface ServerVehicle {
@@ -806,6 +834,36 @@ export class LanRoomManager {
       pz = cz + oz * (radius + 0.02);
     }
     return { x: px, z: pz, blocked };
+  }
+
+  /** Marca a morte do bot e guarda a direção do disparo para o ragdoll no cliente. */
+  private markBotDeath(bot: ServerBot, dirX = 0, dirZ = 0, headshot = false): void {
+    bot.hp = 0;
+    bot.state = 'DEAD';
+    bot.respawnTimer = TDM_RESPAWN_SECONDS;
+    bot.vy = undefined;
+    bot.deathAt = Date.now();
+    const len = Math.hypot(dirX, dirZ);
+    bot.deathVx = len > 0.01 ? dirX / len : 0;
+    bot.deathVz = len > 0.01 ? dirZ / len : 0;
+    bot.deathHeadshot = headshot;
+    bot.alertTimer = 0;
+    bot.healTimer = 0;
+    bot.reloadTimer = 0;
+  }
+
+  /** Paredes/obstáculos na altura do pé do bot (para contornar cantos como no offline). */
+  private serverWallBlockedAt(x: number, z: number, feetY: number): boolean {
+    if (this.colliderGrid.size === 0) return false;
+    const boxes = this.queryColliders(x, z, 0.5);
+    for (let i = 0; i < boxes.length; i++) {
+      const box = boxes[i];
+      if (box.maxY < feetY + 0.45 || box.minY > feetY + 1.85) continue;
+      if (x >= box.minX - 0.3 && x <= box.maxX + 0.3 && z >= box.minZ - 0.3 && z <= box.maxZ + 0.3) {
+        return true;
+      }
+    }
+    return false;
   }
 
   public dispose(): void {
@@ -1620,6 +1678,7 @@ export class LanRoomManager {
       bot.armor = 0;
       bot.state = 'DEAD';
       bot.respawnTimer = TDM_RESPAWN_SECONDS;
+      this.markBotDeath(bot, bot.x - rp.x, bot.z - rp.z, false);
       this.broadcastBotDeath(room, bot, rp.name);
       rp.kills++;
       if (room.tdm) this.registerTdmKill(room, rp.teamId);
@@ -1666,6 +1725,22 @@ export class LanRoomManager {
         suppressed,
       });
 
+      // Bots ouvem o tiro e reagem (investigam / se jogam para o lado), igual ao offline.
+      if (match && match.bots.length > 0) {
+        const ox = Number((msg.origin as { x?: number } | undefined)?.x) || rp.x;
+        const oz = Number((msg.origin as { z?: number } | undefined)?.z) || rp.z;
+        const hearR = suppressed ? 34 : 78;
+        for (const hb of match.bots) {
+          if (hb.state !== 'ALIVE') continue;
+          if (room.mode !== 'solo' && hb.teamId === rp.teamId) continue;
+          if (Math.hypot(hb.x - ox, hb.z - oz) > hearR) continue;
+          hb.alertX = ox;
+          hb.alertZ = oz;
+          hb.alertTimer = 4.5;
+          hb.strafeTimer = 0;
+        }
+      }
+
       const rawDmg = Math.max(0, Math.min(260, Number(msg.damage) || 0));
       const headshot = Boolean(msg.headshot);
 
@@ -1700,10 +1775,19 @@ export class LanRoomManager {
           }
           bot.hp -= rem;
           const killed = bot.hp <= 0;
+          // Foi atingido: fica alerta e persegue quem atirou.
+          bot.hitTimer = 2.2;
+          bot.alertX = rp.x;
+          bot.alertZ = rp.z;
+          bot.alertTimer = 4;
+          bot.lastSeenX = rp.x;
+          bot.lastSeenZ = rp.z;
+          bot.lastSeenTimer = 4.5;
           if (killed) {
             bot.hp = 0;
             bot.state = 'DEAD';
             bot.respawnTimer = TDM_RESPAWN_SECONDS;
+            this.markBotDeath(bot, bot.x - rp.x, bot.z - rp.z, headshot);
             this.broadcastBotDeath(room, bot, rp.name);
             if (!friendlyBot) rp.kills++;
             if (room.tdm && !friendlyBot) this.registerTdmKill(room, rp.teamId);
@@ -1879,9 +1963,7 @@ export class LanRoomManager {
             if (d > radius) continue;
             b.hp -= 80 * (1 - (d / radius) * 0.55);
             if (b.hp <= 0) {
-              b.hp = 0;
-              b.state = 'DEAD';
-              b.vy = undefined;
+              this.markBotDeath(b, b.x - ax, b.z - az, false);
               this.broadcastBotDeath(room, b, rp.name);
               this.checkMatchVictory(room);
             } else {
@@ -2139,8 +2221,7 @@ export class LanRoomManager {
         for (let i = 0; i < match.bots.length; i++) {
           const b = match.bots[i];
           if (b.state !== 'DEAD') {
-            b.state = 'DEAD';
-            b.hp = 0;
+            this.markBotDeath(b, 0, 0, false);
             killedTotal++;
           }
         }
@@ -2865,6 +2946,18 @@ export class LanRoomManager {
       b.armor = 35;
       b.state = 'ALIVE';
       b.weaponId = b.weaponId || SERVER_WEAPONS[Math.floor(Math.random() * SERVER_WEAPONS.length)];
+      b.ammoInMag = (WEAPONS[b.weaponId] || WEAPONS.m4a1_carbine).magSize;
+      b.reloadTimer = 0;
+      b.healTimer = 0;
+      b.healCooldown = 0;
+      b.healCharges = 2;
+      b.alertTimer = 0;
+      b.lastSeenTimer = 0;
+      b.hitTimer = 0;
+      b.avoidTimer = 0;
+      b.avoidDir = 0;
+      b.reviveTargetId = null;
+      b.reviveTimer = 0;
       const spawnArena = SERVER_TDM_ARENAS[(room.tdmArenaIndex ?? 0) % SERVER_TDM_ARENAS.length];
       b.targetX = spawnArena.x + (Math.random() - 0.5) * 24;
       b.targetZ = spawnArena.z + (Math.random() - 0.5) * 24;
@@ -3091,6 +3184,7 @@ export class LanRoomManager {
       victim.state = 'DEAD';
       victim.respawnTimer = TDM_RESPAWN_SECONDS;
       victim.vy = undefined;
+      this.markBotDeath(victim, victim.x - killer.x, victim.z - killer.z, isHead);
       this.broadcastBotDeath(room, victim, killer.name);
       const sameTeam = room.mode !== 'solo' && (victim.teamId ?? 0) === (killer.teamId ?? 0);
       if (room.tdm && !sameTeam) this.registerTdmKill(room, killer.teamId ?? 0);
@@ -3109,6 +3203,22 @@ export class LanRoomManager {
       });
       this.checkMatchVictory(room);
     };
+
+    // Bots vivos por time (coesão de esquadrão sem varrer todos os 150 bots por bot).
+    const squadByTeam = new Map<number, ServerBot[]>();
+    if (room.mode !== 'solo') {
+      for (let i = 0; i < m.bots.length; i++) {
+        const sb = m.bots[i];
+        if (sb.state === 'PLANE' || sb.state === 'PARACHUTE') continue;
+        const tid = sb.teamId ?? 0;
+        let arr = squadByTeam.get(tid);
+        if (!arr) {
+          arr = [];
+          squadByTeam.set(tid, arr);
+        }
+        arr.push(sb);
+      }
+    }
 
     for (let i = 0; i < m.bots.length; i++) {
       const b = m.bots[i];
@@ -3198,8 +3308,7 @@ export class LanRoomManager {
           if (impact > 24 && b.knockedBy) {
             b.hp -= Math.min(80, (impact - 24) * 4);
             if (b.hp <= 0) {
-              b.hp = 0;
-              b.state = 'DEAD';
+              this.markBotDeath(b, 0, 0, false);
               this.broadcastBotDeath(room, b, b.knockedBy);
               this.checkMatchVictory(room);
               b.knockedBy = undefined;
@@ -3211,6 +3320,24 @@ export class LanRoomManager {
         b.vx = 0;
         b.vz = 0;
         continue;
+      }
+
+      // Estado extra da IA (mesmos comportamentos do modo offline).
+      if (b.ammoInMag === undefined) {
+        b.ammoInMag = (WEAPONS[b.weaponId] || WEAPONS.m4a1_carbine).magSize;
+      }
+      if (b.healCharges === undefined) b.healCharges = 2;
+      if (b.hitTimer && b.hitTimer > 0) b.hitTimer = Math.max(0, b.hitTimer - dt);
+      if (b.alertTimer && b.alertTimer > 0) b.alertTimer = Math.max(0, b.alertTimer - dt);
+      if (b.lastSeenTimer && b.lastSeenTimer > 0) b.lastSeenTimer = Math.max(0, b.lastSeenTimer - dt);
+      if (b.healCooldown && b.healCooldown > 0) b.healCooldown = Math.max(0, b.healCooldown - dt);
+      if (b.avoidTimer && b.avoidTimer > 0) b.avoidTimer = Math.max(0, b.avoidTimer - dt);
+      else b.avoidDir = 0;
+      if (b.reloadTimer && b.reloadTimer > 0) {
+        b.reloadTimer = Math.max(0, b.reloadTimer - dt);
+        if (b.reloadTimer <= 0) {
+          b.ammoInMag = (WEAPONS[b.weaponId] || WEAPONS.m4a1_carbine).magSize;
+        }
       }
 
       const inDeepWater = groundY < SERVER_WATER_LEVEL - 0.8;
@@ -3228,7 +3355,6 @@ export class LanRoomManager {
       const moveSpeed = (inDeepWater ? Math.min(4.4, baseSpeed * 0.78) : baseSpeed) * steamMul;
       const distCenter = Math.hypot(b.x - m.zone.currentCenterX, b.z - m.zone.currentCenterZ);
       const distNextCenter = Math.hypot(b.x - m.zone.nextCenterX, b.z - m.zone.nextCenterZ);
-      const zoneClosingSoon = m.zone.state === 'SHRINKING' || m.zone.timer <= 16;
 
       const wDef = WEAPONS[b.weaponId] || WEAPONS.m4a1_carbine;
       const isSniperBot = wDef.category === 'sniper';
@@ -3239,6 +3365,21 @@ export class LanRoomManager {
         Array.from(room.players.values()).some((rp) => rp.teamId === botTeam);
       const sameTeamAsBot = (team: number | undefined | null): boolean =>
         room.mode !== 'solo' && typeof team === 'number' && team === botTeam;
+
+      // Aliado nocauteado no chão: o socorrista do esquadrão vai reanimar (igual ao offline).
+      let downedMate: RoomPlayer | null = null;
+      if (bIsAlly && !room.tdm) {
+        let bestMateDist = 48;
+        for (const rp of room.players.values()) {
+          if (rp.teamId !== botTeam || !rp.alive || !rp.isDowned) continue;
+          if (rp.carriedBy || rp.vehicleId) continue;
+          const dd = Math.hypot(rp.x - b.x, rp.z - b.z);
+          if (dd < bestMateDist) {
+            bestMateDist = dd;
+            downedMate = rp;
+          }
+        }
+      }
 
       // Alvos: humanos, bots inimigos, pets e animais selvagens (mesmas regras do offline).
       type BotTarget =
@@ -3274,8 +3415,10 @@ export class LanRoomManager {
         if (this.serverSegmentBlocked(b.x, b.y + 1.4, b.z, pc.x, pc.y + yOff, pc.z)) continue;
         candidates.push({ kind: 'creature', creature: pc, dist: dp, yOff });
       }
+      // Humanos têm leve prioridade (como o offline, que mira o jogador primeiro).
+      const targetScore = (t: BotTarget): number => t.dist * (t.kind === 'human' ? 0.9 : 1);
       const target: BotTarget | null =
-        candidates.length > 0 ? candidates.reduce((a, c) => (c.dist < a.dist ? c : a)) : null;
+        candidates.length > 0 ? candidates.reduce((a, c) => (targetScore(c) < targetScore(a) ? c : a)) : null;
 
       const targetKey = target
         ? target.kind === 'human'
@@ -3293,12 +3436,59 @@ export class LanRoomManager {
 
       const prevBotX = b.x;
       const prevBotZ = b.z;
-      if (distCenter > m.zone.currentRadius || (zoneClosingSoon && distNextCenter > m.zone.nextRadius * 0.85)) {
-        if (distCenter > m.zone.currentRadius) {
+      const zoneOutside = distCenter > m.zone.currentRadius;
+      // Rotação antecipada para sobreviver ao gás (igual ao offline).
+      const needRotate =
+        zoneOutside ||
+        (distNextCenter > m.zone.nextRadius * 0.9 &&
+          (m.zone.state === 'SHRINKING' || m.zone.timer <= 42 || m.zone.phaseIndex > 0));
+
+      // Guarda a última posição vista do alvo: se perder a visão, persegue o ponto.
+      if (target) {
+        b.lastSeenX = target.kind === 'human' ? target.human.x : target.kind === 'bot' ? target.bot.x : target.creature.x;
+        b.lastSeenZ = target.kind === 'human' ? target.human.z : target.kind === 'bot' ? target.bot.z : target.creature.z;
+        b.lastSeenTimer = 4.5;
+      }
+
+      // Cura (bandagens) quando fica sem alvo e com vida baixa, como no offline.
+      if (b.healTimer && b.healTimer > 0) {
+        if (target || (b.hitTimer ?? 0) > 0 || zoneOutside) {
+          b.healTimer = 0;
+          b.healCooldown = 4;
+        }
+      } else if (
+        !target &&
+        !downedMate &&
+        b.hp < 66 &&
+        !needRotate &&
+        (b.healCharges ?? 0) > 0 &&
+        (b.healCooldown ?? 0) <= 0 &&
+        (b.alertTimer ?? 0) <= 0 &&
+        (b.reloadTimer ?? 0) <= 0
+      ) {
+        b.healTimer = 3.0;
+        b.healCharges = (b.healCharges ?? 1) - 1;
+      }
+      const healing = Boolean(b.healTimer && b.healTimer > 0);
+      if (healing) {
+        b.healTimer = (b.healTimer ?? 0) - dt;
+        b.hp = Math.min(78, b.hp + 24 * dt);
+        if ((b.healTimer ?? 0) <= 0) {
+          b.healTimer = 0;
+          b.healCooldown = 9;
+        }
+      }
+
+      // Vetor de movimento desejado (unidade) + velocidade; aplicado depois do desvio de paredes.
+      let moveDirX = 0;
+      let moveDirZ = 0;
+      let moveSpd = 0;
+      let faceYaw: number | null = null;
+      if (needRotate) {
+        if (zoneOutside) {
           b.hp -= cfg.dps * dt;
           if (b.hp <= 0) {
-            b.hp = 0;
-            b.state = 'DEAD';
+            this.markBotDeath(b, 0, 0, false);
             this.broadcastBotDeath(room, b, 'Zona de Gás');
             this.checkMatchVictory(room);
             continue;
@@ -3307,54 +3497,126 @@ export class LanRoomManager {
         const dx = m.zone.nextCenterX - b.x;
         const dz = m.zone.nextCenterZ - b.z;
         const d = Math.max(1, Math.hypot(dx, dz));
-        const fleeSpd = inDeepWater ? 4.6 : 7.4 * profile.moveSpeedMult;
-        b.x += (dx / d) * fleeSpd * dt;
-        b.z += (dz / d) * fleeSpd * dt;
-        b.yaw = Math.atan2(dx, dz);
+        moveDirX = dx / d;
+        moveDirZ = dz / d;
+        moveSpd = inDeepWater ? 4.6 : 7.4 * profile.moveSpeedMult;
+        faceYaw = Math.atan2(dx, dz);
         b.targetX = m.zone.nextCenterX;
         b.targetZ = m.zone.nextCenterZ;
+      } else if (downedMate) {
+        // Socorrista do esquadrão: corre até o aliado nocauteado e reanima em 5 s.
+        const ddx = downedMate.x - b.x;
+        const ddz = downedMate.z - b.z;
+        const dd = Math.hypot(ddx, ddz);
+        b.targetX = downedMate.x;
+        b.targetZ = downedMate.z;
+        if (b.reviveTargetId !== downedMate.id) {
+          b.reviveTargetId = downedMate.id;
+          b.reviveTimer = 0;
+        }
+        if (!target) faceYaw = Math.atan2(ddx, ddz);
+        if (dd > 2.3) {
+          moveDirX = ddx / Math.max(0.001, dd);
+          moveDirZ = ddz / Math.max(0.001, dd);
+          moveSpd = moveSpeed * 1.12;
+          b.reviveTimer = 0;
+        } else {
+          b.reviveTimer = (b.reviveTimer ?? 0) + dt;
+          if (b.reviveTimer >= 5) {
+            downedMate.alive = true;
+            downedMate.isDowned = false;
+            downedMate.carriedBy = null;
+            downedMate.vehicleId = null;
+            downedMate.vehicleSeat = null;
+            downedMate.hp = 75;
+            downedMate.armor = Math.max(downedMate.armor, 25);
+            downedMate.phase = 'GROUND';
+            this.broadcastToRoom(room, {
+              type: 'player:revived',
+              targetId: downedMate.id,
+              reviverName: b.name,
+              x: round1(downedMate.x),
+              z: round1(downedMate.z),
+            });
+            b.reviveTargetId = null;
+            b.reviveTimer = 0;
+          }
+        }
+      } else if (healing) {
+        // Parado enquanto se cura (como o bot offline usando bandagem).
       } else if (target) {
         const tx = target.kind === 'human' ? target.human.x : target.kind === 'bot' ? target.bot.x : target.creature.x;
         const tz = target.kind === 'human' ? target.human.z : target.kind === 'bot' ? target.bot.z : target.creature.z;
         const dxH = tx - b.x;
         const dzH = tz - b.z;
         const dH = Math.max(0.001, target.dist);
-        b.yaw = Math.atan2(dxH, dzH);
+        const aimYaw = Math.atan2(dxH, dzH);
+        b.yaw = aimYaw;
+        faceYaw = aimYaw;
+        b.reviveTargetId = null;
+        b.reviveTimer = 0;
         b.strafeTimer = (b.strafeTimer ?? 0) - dt;
         if (b.strafeTimer <= 0) {
-          b.strafeTimer = 1.1 + Math.random() * 1.7;
+          // Sob fogo troca de lado mais rápido (reação de esquiva).
+          b.strafeTimer = (b.hitTimer ?? 0) > 0 ? 0.55 + Math.random() * 0.7 : 1.1 + Math.random() * 1.7;
           b.strafeDir = Math.random() < 0.5 ? -1 : 1;
         }
         const strafe = b.strafeDir ?? 1;
-        const perpX = Math.cos(b.yaw) * strafe;
-        const perpZ = -Math.sin(b.yaw) * strafe;
+        const perpX = Math.cos(aimYaw) * strafe;
+        const perpZ = -Math.sin(aimYaw) * strafe;
         const cat = wDef.category;
         const idealRange =
-          cat === 'sniper' ? 48 : cat === 'shotgun' ? 8 : cat === 'smg' || cat === 'pistol' ? 14 : cat === 'launcher' ? 24 : 20;
-        if (dH > idealRange + 10) {
-          b.x += (dxH / dH) * moveSpeed * dt;
-          b.z += (dzH / dH) * moveSpeed * dt;
+          cat === 'sniper' ? 95 : cat === 'shotgun' ? 8 : cat === 'smg' || cat === 'pistol' ? 14 : cat === 'launcher' ? 24 : 20;
+        const nx = dxH / dH;
+        const nz = dzH / dH;
+        const underFire = (b.hitTimer ?? 0) > 0 || (b.alertTimer ?? 0) > 0;
+        const reloading = (b.reloadTimer ?? 0) > 0;
+        const strafeGain = (underFire ? 0.85 : 0.6) * strafe;
+        let vx = 0;
+        let vz = 0;
+        if (cat === 'sniper' && dH >= 55) {
+          // Sniper mantém distância longa e faz micro-strafe para mirar.
+          if (dH > 145) {
+            vx = nx * 0.4 + perpX * 0.28;
+            vz = nz * 0.4 + perpZ * 0.28;
+          } else {
+            vx = perpX * 0.3;
+            vz = perpZ * 0.3;
+          }
+        } else if (dH > idealRange + 10) {
+          vx = nx;
+          vz = nz;
           if (dH < idealRange + 28) {
-            b.x += perpX * moveSpeed * 0.35 * dt;
-            b.z += perpZ * moveSpeed * 0.35 * dt;
+            vx += perpX * 0.35 * strafe;
+            vz += perpZ * 0.35 * strafe;
           }
         } else if (dH < Math.max(4, idealRange * 0.45)) {
-          b.x += -(dxH / dH) * moveSpeed * 0.6 * dt + perpX * moveSpeed * 0.55 * dt;
-          b.z += -(dzH / dH) * moveSpeed * 0.6 * dt + perpZ * moveSpeed * 0.55 * dt;
+          // Perto demais (ou sniper encurralado): recua atirando.
+          vx = -nx * 0.72 + perpX * (underFire ? 0.8 : 0.6);
+          vz = -nz * 0.72 + perpZ * (underFire ? 0.8 : 0.6);
         } else {
-          const advance = dH > idealRange + 3 ? 0.4 : -0.1;
-          b.x += (dxH / dH) * advance * moveSpeed * dt + perpX * moveSpeed * 0.6 * dt;
-          b.z += (dzH / dH) * advance * moveSpeed * dt + perpZ * moveSpeed * 0.6 * dt;
+          const advance = dH > idealRange + 3 ? 0.4 : reloading ? -0.4 : -0.1;
+          const lateral = reloading ? strafeGain * 1.35 : strafeGain;
+          vx = nx * advance + perpX * lateral;
+          vz = nz * advance + perpZ * lateral;
+        }
+        const vlen = Math.hypot(vx, vz);
+        if (vlen > 0.01) {
+          moveDirX = vx / vlen;
+          moveDirZ = vz / vlen;
+          moveSpd = moveSpeed * Math.min(1, vlen);
         }
         b.targetX = b.x;
         b.targetZ = b.z;
       } else {
+        b.reviveTargetId = null;
+        b.reviveTimer = 0;
         // Aliado (mesmo time de um humano): acompanha o jogador do esquadrão.
         let followMate: RoomPlayer | null = null;
         if (bIsAlly) {
-          let bestMate = 70;
+          let bestMate = 9999;
           for (const rp of room.players.values()) {
-            if (!rp.alive || rp.phase !== 'GROUND' || rp.teamId !== botTeam) continue;
+            if (!rp.alive || rp.isDowned || rp.phase !== 'GROUND' || rp.teamId !== botTeam) continue;
             const dMate = Math.hypot(rp.x - b.x, rp.z - b.z);
             if (dMate < bestMate) {
               bestMate = dMate;
@@ -3362,40 +3624,179 @@ export class LanRoomManager {
             }
           }
         }
-        if (followMate && Math.hypot(followMate.x - b.x, followMate.z - b.z) > 9) {
-          const dxM = followMate.x - b.x;
-          const dzM = followMate.z - b.z;
-          const dM = Math.max(1, Math.hypot(dxM, dzM));
-          b.x += (dxM / dM) * moveSpeed * 0.96 * dt;
-          b.z += (dzM / dM) * moveSpeed * 0.96 * dt;
-          b.yaw = Math.atan2(dxM, dzM);
-          b.targetX = followMate.x;
-          b.targetZ = followMate.z;
-        } else {
-          // Patrulha suave perto do destino ou centro da próxima zona
-          const dx = b.targetX - b.x;
-          const dz = b.targetZ - b.z;
+        const chaseSeen =
+          (b.lastSeenTimer ?? 0) > 0 && b.lastSeenX !== undefined && b.lastSeenZ !== undefined;
+        const heard = (b.alertTimer ?? 0) > 0 && b.alertX !== undefined && b.alertZ !== undefined;
+        if (chaseSeen) {
+          // Persegue a última posição vista do inimigo (não desiste no primeiro obstáculo).
+          const dx = (b.lastSeenX as number) - b.x;
+          const dz = (b.lastSeenZ as number) - b.z;
           const d = Math.hypot(dx, dz);
-          if (d < 8 || Math.hypot(b.targetX - m.zone.nextCenterX, b.targetZ - m.zone.nextCenterZ) > m.zone.nextRadius * 0.85) {
-            const ang = Math.random() * Math.PI * 2;
-            if (room.tdm) {
-              const arena = SERVER_TDM_ARENAS[(room.tdmArenaIndex ?? 0) % SERVER_TDM_ARENAS.length];
-              const rad = Math.random() * arena.size * 0.42;
-              b.targetX = arena.x + Math.cos(ang) * rad;
-              b.targetZ = arena.z + Math.sin(ang) * rad;
-            } else {
-              const rad = Math.random() * Math.min(340, m.zone.nextRadius * 0.76);
-              const dry = pickDryServerSpot(m.zone.nextCenterX + Math.cos(ang) * rad, m.zone.nextCenterZ + Math.sin(ang) * rad);
-              b.targetX = dry.x;
-              b.targetZ = dry.z;
-            }
+          if (d < 3.5) {
+            b.lastSeenTimer = 0;
           } else {
-            b.x += (dx / d) * moveSpeed * dt;
-            b.z += (dz / d) * moveSpeed * dt;
-            b.yaw = Math.atan2(dx, dz);
+            moveDirX = dx / d;
+            moveDirZ = dz / d;
+            moveSpd = moveSpeed * 1.06;
+            faceYaw = Math.atan2(dx, dz);
+            b.targetX = b.lastSeenX as number;
+            b.targetZ = b.lastSeenZ as number;
+          }
+        } else if (heard) {
+          // Ouviu tiro: vira para a origem e investiga.
+          const dx = (b.alertX as number) - b.x;
+          const dz = (b.alertZ as number) - b.z;
+          const d = Math.hypot(dx, dz);
+          if (d > 6) {
+            moveDirX = dx / d;
+            moveDirZ = dz / d;
+            moveSpd = moveSpeed * 0.9;
+            faceYaw = Math.atan2(dx, dz);
+            b.targetX = b.alertX as number;
+            b.targetZ = b.alertZ as number;
+          } else {
+            faceYaw = Math.atan2(dx, dz);
+          }
+        } else if (followMate && Math.hypot(followMate.x - b.x, followMate.z - b.z) > 6) {
+          const fp = followMate.vehicleId ? m.vehicles.get(followMate.vehicleId) ?? followMate : followMate;
+          const dxM = fp.x - b.x;
+          const dzM = fp.z - b.z;
+          const dM = Math.max(1, Math.hypot(dxM, dzM));
+          moveDirX = dxM / dM;
+          moveDirZ = dzM / dM;
+          moveSpd = moveSpeed * 1.02;
+          faceYaw = Math.atan2(dxM, dzM);
+          b.targetX = fp.x;
+          b.targetZ = fp.z;
+        } else {
+          // Coesão de esquadrão (igual ao offline): não se afasta do time e reforça a luta dos aliados.
+          let nearestMate: ServerBot | null = null;
+          let nearestMateD = 45;
+          if (room.mode !== 'solo') {
+            const mates = squadByTeam.get(botTeam);
+            if (mates) {
+              for (let mi = 0; mi < mates.length; mi++) {
+                const other = mates[mi];
+                if (other === b || other.state === 'DEAD') continue;
+                const dm = Math.hypot(other.x - b.x, other.z - b.z);
+                if (dm < nearestMateD) {
+                  nearestMateD = dm;
+                  nearestMate = other;
+                }
+              }
+            }
+          }
+          if (nearestMate && (nearestMateD > 30 || Boolean(nearestMate.targetKey))) {
+            const dxm = nearestMate.x - b.x;
+            const dzm = nearestMate.z - b.z;
+            const dm = Math.max(0.001, Math.hypot(dxm, dzm));
+            moveDirX = dxm / dm;
+            moveDirZ = dzm / dm;
+            moveSpd = moveSpeed * (nearestMate.targetKey ? 1.0 : 0.95);
+            faceYaw = Math.atan2(dxm, dzm);
+            b.targetX = nearestMate.x;
+            b.targetZ = nearestMate.z;
+          } else {
+            // Patrulha suave perto do destino ou centro da próxima zona
+            const dx = b.targetX - b.x;
+            const dz = b.targetZ - b.z;
+            const d = Math.hypot(dx, dz);
+            if (d < 8 || Math.hypot(b.targetX - m.zone.nextCenterX, b.targetZ - m.zone.nextCenterZ) > m.zone.nextRadius * 0.85) {
+              const ang = Math.random() * Math.PI * 2;
+              if (room.tdm) {
+                const arena = SERVER_TDM_ARENAS[(room.tdmArenaIndex ?? 0) % SERVER_TDM_ARENAS.length];
+                const rad = Math.random() * arena.size * 0.42;
+                b.targetX = arena.x + Math.cos(ang) * rad;
+                b.targetZ = arena.z + Math.sin(ang) * rad;
+              } else {
+                const rad = Math.random() * Math.min(340, m.zone.nextRadius * 0.76);
+                const dry = pickDryServerSpot(m.zone.nextCenterX + Math.cos(ang) * rad, m.zone.nextCenterZ + Math.sin(ang) * rad);
+                b.targetX = dry.x;
+                b.targetZ = dry.z;
+              }
+            } else if (d > 0.01) {
+              moveDirX = dx / d;
+              moveDirZ = dz / d;
+              moveSpd = moveSpeed;
+              faceYaw = Math.atan2(dx, dz);
+            }
           }
         }
       }
+
+      // Contorno de paredes com histerese + movimento (mesma lógica do offline).
+      if (moveSpd > 0 && (moveDirX !== 0 || moveDirZ !== 0)) {
+        let nx = moveDirX;
+        let nz = moveDirZ;
+        const baseYaw = Math.atan2(nx, nz);
+        const wallAhead =
+          this.serverWallBlockedAt(b.x + nx * 1.6, b.z + nz * 1.6, b.y) ||
+          this.serverWallBlockedAt(b.x + nx * 2.6, b.z + nz * 2.6, b.y);
+        if (b.avoidTimer && b.avoidTimer > 0) {
+          if (!wallAhead) {
+            b.avoidTimer = 0;
+            b.avoidDir = 0;
+          } else {
+            const sign = (b.avoidDir ?? 1) >= 0 ? 1 : -1;
+            const offsets = [0.5, 0.8, 1.1, 1.4, 1.75, 2.1, 2.5];
+            let steered = false;
+            for (let pass = 0; pass < 2 && !steered; pass++) {
+              const s = pass === 0 ? sign : -sign;
+              for (let w = 0; w < offsets.length; w++) {
+                const off = s * offsets[w];
+                const ta = baseYaw + off;
+                const ox = Math.sin(ta);
+                const oz = Math.cos(ta);
+                if (
+                  !this.serverWallBlockedAt(b.x + ox * 1.6, b.z + oz * 1.6, b.y) &&
+                  !this.serverWallBlockedAt(b.x + ox * 2.6, b.z + oz * 2.6, b.y)
+                ) {
+                  nx = ox;
+                  nz = oz;
+                  b.avoidDir = off;
+                  b.avoidTimer = Math.max(b.avoidTimer ?? 0, 0.35);
+                  steered = true;
+                  break;
+                }
+              }
+            }
+            if (!steered) {
+              nx = -nx;
+              nz = -nz;
+              b.avoidTimer = 0.25;
+            }
+          }
+        } else if (wallAhead) {
+          const offsets = [0.5, -0.5, 0.85, -0.85, 1.25, -1.25, 1.7, -1.7, 2.15, -2.15, 2.6, -2.6];
+          let steered = false;
+          for (let w = 0; w < offsets.length; w++) {
+            const off = offsets[w];
+            const ta = baseYaw + off;
+            const ox = Math.sin(ta);
+            const oz = Math.cos(ta);
+            if (
+              !this.serverWallBlockedAt(b.x + ox * 1.6, b.z + oz * 1.6, b.y) &&
+              !this.serverWallBlockedAt(b.x + ox * 2.6, b.z + oz * 2.6, b.y)
+            ) {
+              nx = ox;
+              nz = oz;
+              b.avoidDir = off;
+              b.avoidTimer = 0.4;
+              steered = true;
+              break;
+            }
+          }
+          if (!steered) {
+            nx = -nx;
+            nz = -nz;
+            b.avoidTimer = 0.25;
+          }
+        }
+        b.x += nx * moveSpd * dt;
+        b.z += nz * moveSpd * dt;
+        if (faceYaw === null) faceYaw = Math.atan2(nx, nz);
+      }
+      if (faceYaw !== null) b.yaw = faceYaw;
 
       // Colisão real com prédios/casas: bots nunca atravessam paredes no servidor
       const botCol = this.serverResolveCircle(b.x, b.z, 0.46, b.y, 1.8);
@@ -3425,7 +3826,7 @@ export class LanRoomManager {
 
       // Disparo com a mesma cadência, precisão e dano do modo offline.
       b.fireCooldown -= dt;
-      if (target && b.fireCooldown <= 0 && (b.reactionTimer ?? 0) <= 0) {
+      if (target && (b.reloadTimer ?? 0) <= 0 && b.fireCooldown <= 0 && (b.reactionTimer ?? 0) <= 0) {
         const cat = wDef.category;
         const isLauncher = cat === 'launcher';
         const dist = target.dist;
@@ -3455,6 +3856,13 @@ export class LanRoomManager {
             }
           }
           b.fireCooldown = cd;
+          // Munição e recarga (pausa real no combate, como no offline).
+          b.ammoInMag = Math.max(0, (b.ammoInMag ?? wDef.magSize) - 1);
+          if (b.ammoInMag <= 0) {
+            b.ammoInMag = 0;
+            b.reloadTimer = Math.max(1.3, wDef.reloadTime || 2.0);
+            b.burstShotsLeft = undefined;
+          }
           b.yaw = Math.atan2(tX - b.x, tZ - b.z);
           this.broadcastToRoom(room, {
             type: 'player:fired',
@@ -3504,9 +3912,13 @@ export class LanRoomManager {
               this.applyDamageToHuman(room, target.human, dmg, b.id, b.name, b.x, b.z, wDef.name, isHead);
             } else if (target.kind === 'bot') {
               if (target.bot.state === 'ALIVE') {
-                const vsBotMult = bIsAlly ? 0.82 : 0.22;
+                const vsBotMult = bIsAlly ? 0.82 : 0.55;
                 const dmg = Math.max(1, dmgBase * vsBotMult * (isHead ? wDef.headshotMult * 0.72 : 0.78));
                 target.bot.hp -= dmg;
+                target.bot.hitTimer = 2.2;
+                target.bot.alertX = b.x;
+                target.bot.alertZ = b.z;
+                target.bot.alertTimer = 4;
                 if (target.bot.hp <= 0) killBotByBot(target.bot, b, isHead, wDef.name);
               }
             } else {
@@ -3680,6 +4092,7 @@ export class LanRoomManager {
             targetBot.hp = 0;
             targetBot.state = 'DEAD';
             targetBot.respawnTimer = TDM_RESPAWN_SECONDS;
+            this.markBotDeath(targetBot, targetBot.x - c.x, targetBot.z - c.z, false);
             this.broadcastBotDeath(room, targetBot, `${owner.name} (Pet)`);
             owner.kills++;
             if (room.tdm) {
@@ -4079,10 +4492,15 @@ export class LanRoomManager {
       if (d >= radius) continue;
       const dmg = Math.max(1, maxDmg * Math.pow(1 - d / radius, 1.35));
       other.hp -= dmg;
+      other.hitTimer = 2.5;
+      other.alertX = attackerBot.x;
+      other.alertZ = attackerBot.z;
+      other.alertTimer = 4;
       if (other.hp > 0) continue;
       other.hp = 0;
       other.state = 'DEAD';
       other.respawnTimer = TDM_RESPAWN_SECONDS;
+      this.markBotDeath(other, other.x - x, other.z - z, false);
       this.broadcastBotDeath(room, other, attackerBot.name);
       const enemyTeam = (other.teamId ?? 0) !== attackerTeam;
       if (room.tdm && enemyTeam) this.registerTdmKill(room, attackerTeam);
@@ -4350,7 +4768,9 @@ export class LanRoomManager {
     }
     for (let i = 0; i < bots.length; i++) {
       const b = bots[i];
-      if (b.state === 'DEAD') continue;
+      // Mortos recentes vão no snapshot por 1,5 s para o cliente iniciar o ragdoll.
+      const deadAge = b.state === 'DEAD' && b.deathAt !== undefined ? Date.now() - b.deathAt : 99999;
+      if (b.state === 'DEAD' && deadAge > 1500) continue;
       if (!fullSnapshot && humans.length > 0) {
         let nearAny = false;
         for (let h = 0; h < humans.length; h++) {
@@ -4377,6 +4797,13 @@ export class LanRoomManager {
         weaponId: b.weaponId,
         skinIdx: b.skinIdx,
         teamId: b.teamId,
+        ...(b.state === 'DEAD'
+          ? {
+              dvx: round2(b.deathVx ?? 0),
+              dvz: round2(b.deathVz ?? 0),
+              dh: Boolean(b.deathHeadshot),
+            }
+          : {}),
       });
     }
     return arr;

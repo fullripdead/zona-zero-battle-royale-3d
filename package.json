@@ -1,7 +1,7 @@
 {
   "name": "zona-zero-battle-royale",
   "private": true,
-  "version": "8.4.44",
+  "version": "8.4.45",
   "description": "Zona Zero: Battle Royale 3D com 150 combatentes, veiculos, helicoptero, modo offline e multiplayer LAN.",
   "author": "FullRipDead",
   "type": "module",
