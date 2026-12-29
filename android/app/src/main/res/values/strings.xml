@@ -1,0 +1,7 @@
+<?xml version='1.0' encoding='utf-8'?>
+<resources>
+    <string name="app_name">Zona Zero Battle Royale 3D</string>
+    <string name="title_activity_main">Zona Zero Battle Royale 3D</string>
+    <string name="package_name">com.zonazero.battleroyale3d</string>
+    <string name="custom_url_scheme">com.zonazero.battleroyale3d</string>
+</resources>

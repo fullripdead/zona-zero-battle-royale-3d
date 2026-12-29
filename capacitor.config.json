@@ -1,0 +1,13 @@
+{
+  "appId": "com.zonazero.battleroyale3d",
+  "appName": "Zona Zero Battle Royale 3D",
+  "webDir": "dist",
+  "server": {
+    "androidScheme": "http",
+    "cleartext": true
+  },
+  "android": {
+    "allowMixedContent": true,
+    "webContentsDebuggingEnabled": true
+  }
+}

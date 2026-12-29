@@ -1,0 +1,49 @@
+SONS DO ZONA ZERO
+=================
+
+Todos os sons do jogo sao arquivos reais de audio nesta pasta (public/sounds/).
+Nenhum som e gerado por codigo em tempo de execucao.
+
+ARMAS
+Cada arma tem o seu proprio som: gun_<id da arma>.ogg
+Exemplos: gun_m4a1_carbine.ogg, gun_ak47_iron.ogg, gun_kar98k_marksman.ogg,
+gun_rocket_launcher.ogg, gun_combat_knife.ogg.
+Com supressor o jogo usa gun_suppressed.ogg.
+Existem tambem aliases por categoria (gun_pistol, gun_smg, gun_assault,
+gun_shotgun, gun_sniper, gun_lmg, gun_launcher, gun_melee, gunshot).
+
+VEICULOS
+Cada veiculo tem o seu proprio motor em loop: vehicle_jeep.ogg, vehicle_quad.ogg,
+vehicle_buggy.ogg, vehicle_armored_suv.ogg, vehicle_helicopter.ogg.
+Aviao inicial: plane_engine.ogg. Drop: airdrop_incoming.ogg e airdrop_descent.ogg.
+
+EFEITOS
+reload, reload_pistol, reload_shotgun, hitmarker, hitmarker_kill, pickup, heal,
+explosion, smoke, molotov, footstep, footstep_grass, footstep_concrete,
+footstep_wood, footstep_metal, footstep_rock, footstep_sand, footstep_water,
+slide, landing, vault, weapon_switch, grenade_throw, chest_open, cash, knife,
+armor_break, bullet_impact, bullet_impact_metal, bullet_impact_wood,
+bullet_impact_soft, body_fall, grapple, flashbang, damage, repair,
+creature, creature_growl, creature_attack, plane_jump, parachute,
+airdrop_landed, nuke_siren, nuke_explosion.
+
+CRIATURAS, BOSS E MUSICAS
+lion, bear, wolf, monster_small, monster_big, heartbeat, menu_music,
+forest_music, mountain_music, fields_music, refinery_music,
+boss_far, boss_mid, boss_near_1, boss_near_2, boss_attack, boss_finish
+(arquivos com nome proprio, ex.: "Boss Longa distancia.ogg").
+
+LICENCAS (todos CC0 / dominio publico)
+- Free Firearm Sound Library (Still North Media) - licenca CC0
+  https://opengameart.org/content/the-free-firearm-sound-library
+- Kenney (Impact Sounds, Interface Sounds, RPG Audio, Sci-Fi Sounds) - CC0
+  https://kenney.nl/assets
+- Rubberduck / OpenGameArt (100 CC0 SFX, 25 CC0 bang SFX, 75 CC0 hit SFX,
+  80 CC0 RPG SFX) - CC0  https://opengameart.org
+- Gun reload sounds (SpringySpringo), Rocket/cannon bangs, Explosions,
+  Racing car engine loops, Steam hisses, Wind loop, Helicopter, Swishes,
+  Health restore, Open chest, Hurt sounds, Siren, Flashbang - CC0/PD
+  https://opengameart.org
+- Sound of AN-24 airplane (Wikimedia Commons) - dominio publico
+
+Os volumes, a posicao 3D e o loop sao aplicados pelo AudioSystem.

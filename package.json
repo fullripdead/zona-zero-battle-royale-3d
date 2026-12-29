@@ -1,0 +1,93 @@
+{
+  "name": "zona-zero-battle-royale",
+  "private": true,
+  "version": "8.4.41",
+  "description": "Zona Zero: Battle Royale 3D com 150 combatentes, veiculos, helicoptero, modo offline e multiplayer LAN.",
+  "author": "FullRipDead",
+  "type": "module",
+  "main": "electron/main.cjs",
+  "scripts": {
+    "dev": "tsx server.ts",
+    "start": "NODE_ENV=production node server.ts",
+    "build": "vite build",
+    "desktop:server": "esbuild server.ts --bundle --platform=node --format=cjs --outfile=dist-server/server.cjs --external:vite",
+    "desktop:build": "npm run build && npm run desktop:server",
+    "desktop:win": "npm run desktop:build && npx --yes electron-builder@26 --win --config.electronVersion=35.1.5",
+    "desktop:linux": "npm run desktop:build && npx --yes electron-builder@26 --linux --config.electronVersion=35.1.5",
+    "desktop:mac": "npm run desktop:build && npx --yes electron-builder@26 --mac --config.electronVersion=35.1.5",
+    "android:apk": "bash gerar_apk_android.sh",
+    "preview": "vite preview",
+    "clean": "rm -rf dist dist-server release server.js",
+    "lint": "tsc --noEmit"
+  },
+  "build": {
+    "appId": "com.zonazero.battleroyale3d",
+    "productName": "Zona Zero Battle Royale 3D",
+    "electronVersion": "35.1.5",
+    "asar": false,
+    "npmRebuild": false,
+    "directories": {
+      "output": "release"
+    },
+    "files": [
+      "dist/**/*",
+      "dist-server/**/*",
+      "electron/**/*",
+      "public/icon.ico",
+      "public/pwa-512x512.png",
+      "public/*.apk",
+      "!node_modules/**/*"
+    ],
+    "win": {
+      "target": [
+        "portable"
+      ],
+      "icon": "public/icon.ico"
+    },
+    "mac": {
+      "target": [
+        "dmg"
+      ],
+      "icon": "public/pwa-512x512.png"
+    },
+    "linux": {
+      "target": [
+        "AppImage",
+        "deb"
+      ],
+      "icon": "public/pwa-512x512.png"
+    }
+  },
+  "dependencies": {
+    "@capacitor/android": "^8.6.2",
+    "@capacitor/cli": "^8.6.2",
+    "@capacitor/core": "^8.6.2",
+    "@google/genai": "^2.4.0",
+    "@tailwindcss/vite": "^4.3.3",
+    "@types/three": "^0.187.0",
+    "@types/ws": "^8.18.2",
+    "@vitejs/plugin-react": "^6.1.1",
+    "cannon-es": "^0.20.0",
+    "dotenv": "^17.2.3",
+    "express": "^4.21.2",
+    "lucide-react": "^0.546.0",
+    "motion": "^12.23.24",
+    "react": "^19.0.1",
+    "react-dom": "^19.0.1",
+    "three": "^0.187.0",
+    "vite": "^8.3.0",
+    "ws": "^8.23.0"
+  },
+  "devDependencies": {
+    "@types/express": "^4.17.21",
+    "@types/node": "^22.14.0",
+    "@types/react": "^19.3.0",
+    "@types/react-dom": "^19.3.0",
+    "autoprefixer": "^10.4.21",
+    "esbuild": "^0.25.0",
+    "tailwindcss": "^4.3.3",
+    "tsx": "^4.21.0",
+    "typescript": "^7.0.2",
+    "vite-plugin-pwa": "^2.0.0"
+  }
+}

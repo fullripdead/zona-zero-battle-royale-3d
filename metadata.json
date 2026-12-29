@@ -1,0 +1,6 @@
+{
+  "name": "Zona Zero: Battle Royale 3D",
+  "description": "Jogo Battle Royale 3D tático no navegador com 100 combatentes, mapa multi-região, veículos, zona de gás dinâmica, balística avançada e IA tática.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
