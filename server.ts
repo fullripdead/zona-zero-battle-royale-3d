@@ -33,10 +33,16 @@ var IS_CLOUD_HOST = Boolean(
   process.env.RENDER_EXTERNAL_URL ||
   process.env.FLY_APP_NAME ||
   process.env.RAILWAY_ENVIRONMENT ||
+  process.env.RAILWAY_ENVIRONMENT_NAME ||
+  process.env.RAILWAY_PUBLIC_DOMAIN ||
+  process.env.RAILWAY_STATIC_URL ||
   process.env.KOYEB_APP ||
   process.env.PUBLIC_URL
 );
-var PUBLIC_URL = String(process.env.RENDER_EXTERNAL_URL || process.env.PUBLIC_URL || "").replace(/\/+$/, "");
+var RAILWAY_URL = process.env.RAILWAY_PUBLIC_DOMAIN
+  ? `https://${process.env.RAILWAY_PUBLIC_DOMAIN}`
+  : process.env.RAILWAY_STATIC_URL || "";
+var PUBLIC_URL = String(process.env.RENDER_EXTERNAL_URL || RAILWAY_URL || process.env.PUBLIC_URL || "").replace(/\/+$/, "");
 function compareApkNamesDesc(a, b) {
   const pa = (a.match(/v([\d.]+)/) || ["", "0"])[1].split(".").map(Number);
   const pb = (b.match(/v([\d.]+)/) || ["", "0"])[1].split(".").map(Number);

@@ -22,19 +22,20 @@ npm run build
 
 ## Jogar Online pela Internet (servidor gratuito)
 
-O jogo tem servidor próprio (Express + WebSocket) pronto para hospedar de graça no **Render**:
+O jogo tem servidor próprio (Express + WebSocket) pronto para hospedar de graça no **Railway**:
 
-1. Acesse [dashboard.render.com/blueprints](https://dashboard.render.com/blueprints) e entre com sua conta do GitHub.
-2. Clique em **New Blueprint Instance** e escolha o repositório `zona-zero-battle-royale-3d`.
-3. Clique em **Apply**. O Render lê o arquivo `render.yaml`, instala, compila e publica em `https://SEU-SERVICO.onrender.com`.
+1. Acesse [railway.com](https://railway.com) e entre com sua conta do GitHub.
+2. Clique em **New Project** → **Deploy from GitHub repo** e escolha `zona-zero-battle-royale-3d`.
+3. O Railway usa o `Dockerfile` do repositório (instala, compila e inicia sozinho).
+4. Em **Settings → Networking**, clique em **Generate Domain** para receber um endereço público `https://SEU-SERVICO.up.railway.app`.
 
 Como jogar com amigos à distância:
 
-- Todos abrem o endereço `https://SEU-SERVICO.onrender.com` no navegador (PC ou celular).
+- Todos abrem o endereço `https://SEU-SERVICO.up.railway.app` no navegador (PC ou celular).
 - Um jogador abre a aba **Online / LAN**, cria uma sala e envia o **Link de Convite** ou o **código de 4 dígitos**.
 - Os amigos entram pelo link ou digitam o código no mesmo site.
 
-Observações do plano gratuito do Render: o servidor dorme após 15 minutos sem ninguém conectado e leva cerca de 1 minuto para acordar no próximo acesso; com jogadores conectados ele fica ativo. Instaladores e APKs não vão junto no deploy — publique-os na aba **Releases** do GitHub.
+Observações do plano gratuito do Railway: inclui US$ 5 de uso por mês (sem cartão) e até 0,5 GB de RAM; o servidor dorme após 5 a 10 minutos sem tráfego de saída, mas com jogadores conectados via WebSocket ele fica ativo. Instaladores e APKs não vão junto no deploy — publique-os na aba **Releases** do GitHub.
 
 ---
 
