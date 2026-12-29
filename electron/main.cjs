@@ -159,6 +159,14 @@ async function bootLocalServer() {
 async function createMainWindow() {
   const port = await bootLocalServer();
 
+  // Limpa cache HTTP e service workers antigos a cada abertura (mantém localStorage).
+  try {
+    await session.defaultSession.clearStorageData({ storages: ['serviceworkers', 'cachestorage'] });
+    await session.defaultSession.clearCache();
+  } catch (err) {
+    console.warn('[Electron] Falha ao limpar cache antigo:', err);
+  }
+
   // Permite Pointer Lock (mira do mouse no 3D FPS), WebGL e conexões multiplayer LAN diretas sem bloqueios
   session.defaultSession.setPermissionRequestHandler((_wc, _permission, callback) => {
     callback(true);

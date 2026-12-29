@@ -223,8 +223,6 @@ export default function App() {
     return { sala: sala.length === 4 ? sala : null, host: host || null };
   }).current();
   const pendingAutoJoinRef = useRef<string | null>(initialQuery.sala);
-  // Verdadeiro quando o jogador saiu da sala de propósito: não entra sozinho de novo.
-  const autoJoinCancelledRef = useRef(false);
 
   const [lanConnected, setLanConnected] = useState(false);
   const [lanTransport, setLanTransport] = useState<LanTransportMode>('ws');
@@ -402,7 +400,6 @@ export default function App() {
     let engine: GameEngine | null = null;
     let client: LanClient | null = null;
     let onKey: ((e: KeyboardEvent) => void) | null = null;
-    let onlineRetryTimer: number | null = null;
 
     const boot = async () => {
       try {
@@ -475,13 +472,6 @@ export default function App() {
             const code = pendingAutoJoinRef.current;
             pendingAutoJoinRef.current = null;
             lan.joinRoom(code);
-          } else if (
-            !autoJoinCancelledRef.current &&
-            !initialQuery.host &&
-            isCloudSignalingUrl(lan.getServerBaseUrl())
-          ) {
-            // Plug and play: no servidor online, entra na sala pública sozinho.
-            lan.autoJoinPublicRoom();
           }
         }
       },
@@ -512,71 +502,17 @@ export default function App() {
       setLanServerUrl(lan.getServerBaseUrl());
       setLanIsCustomServer(lan.isUsingCustomServer());
     } else {
-      // App instalado (PC/Android) rodando em localhost: se houver internet, usa o servidor
-      // público sozinho. Sem internet, fica no servidor local (LAN offline).
+      // App instalado (PC/Android) rodando em endereço local: com internet, conecta direto
+      // ao servidor público (as mesmas salas do navegador). Sem internet, usa o servidor local.
       const localShell =
         !import.meta.env.DEV &&
         !isCloudSignalingUrl(window.location.origin) &&
         typeof navigator !== 'undefined' &&
         navigator.onLine !== false;
-      const pingOnlineServer = async (timeoutMs: number): Promise<boolean> => {
-        try {
-          const ctrl = new AbortController();
-          const timer = window.setTimeout(() => ctrl.abort(), timeoutMs);
-          const resp = await fetch(`${DEFAULT_ONLINE_SERVER_URL}/api/ping`, {
-            signal: ctrl.signal,
-            cache: 'no-store',
-          });
-          clearTimeout(timer);
-          return resp.ok;
-        } catch {
-          return false;
-        }
-      };
-
-      const switchToOnlineServer = (): void => {
-        if (!lan.setServerBase(DEFAULT_ONLINE_SERVER_URL)) return;
-        lan.connectToServer(DEFAULT_ONLINE_SERVER_URL);
+      if (localShell) {
+        lan.setServerBase(DEFAULT_ONLINE_SERVER_URL);
         setLanServerUrl(lan.getServerBaseUrl());
         setLanIsCustomServer(lan.isUsingCustomServer());
-        setLanError(null);
-      };
-
-      if (localShell) {
-        // Primeira tentativa rápida para o jogo abrir sem espera.
-        let online = false;
-        if (!cancelled) online = await pingOnlineServer(2500);
-        if (online && !cancelled) {
-          lan.setServerBase(DEFAULT_ONLINE_SERVER_URL);
-          setLanServerUrl(lan.getServerBaseUrl());
-          setLanIsCustomServer(lan.isUsingCustomServer());
-        } else if (!cancelled) {
-          // Rede lenta ou servidor acordando: abre no servidor local e continua tentando
-          // em segundo plano. Quando o servidor responder, entra na sala pública sozinho.
-          let attempts = 0;
-          const retryOnline = async (): Promise<void> => {
-            onlineRetryTimer = null;
-            if (cancelled || lanClientRef.current !== lan) return;
-            if (autoJoinCancelledRef.current) return;
-            if (lan.getServerBaseUrl() !== window.location.origin) return;
-            if (phaseRef.current !== 'LOBBY') return;
-            attempts++;
-            const onlineOk =
-              (typeof navigator === 'undefined' || navigator.onLine !== false) &&
-              (await pingOnlineServer(6000));
-            if (cancelled || lanClientRef.current !== lan) return;
-            if (autoJoinCancelledRef.current || lan.getServerBaseUrl() !== window.location.origin) return;
-            if (phaseRef.current !== 'LOBBY') return;
-            if (onlineOk) {
-              switchToOnlineServer();
-              return;
-            }
-            if (attempts < 20) {
-              onlineRetryTimer = window.setTimeout(() => void retryOnline(), 4000);
-            }
-          };
-          onlineRetryTimer = window.setTimeout(() => void retryOnline(), 3000);
-        }
       }
       const initialLook = getCareerAppearance(initialCareer);
       lan.connect(
@@ -627,7 +563,6 @@ export default function App() {
 
     return () => {
       cancelled = true;
-      if (onlineRetryTimer !== null) window.clearTimeout(onlineRetryTimer);
       if (onKey) window.removeEventListener('keydown', onKey);
       client?.disconnect();
       engine?.dispose();
@@ -892,7 +827,6 @@ export default function App() {
             onScanWifiLan: handleScanWifiLan,
             onConnectServer: (url) => {
               setLanError(null);
-              if (url && isCloudSignalingUrl(url)) autoJoinCancelledRef.current = false;
               if (lanClientRef.current?.connectToServer(url)) {
                 setLanServerUrl(lanClientRef.current.getServerBaseUrl());
                 setLanIsCustomServer(lanClientRef.current.isUsingCustomServer());
@@ -902,10 +836,7 @@ export default function App() {
             },
             onCreateRoom: (opts) => lanClientRef.current?.createRoom(opts),
             onJoinRoom: (code, targetHostUrl) => void handleSmartJoinRoom(code, targetHostUrl),
-            onLeaveRoom: () => {
-              autoJoinCancelledRef.current = true;
-              lanClientRef.current?.leaveRoom();
-            },
+            onLeaveRoom: () => lanClientRef.current?.leaveRoom(),
             onToggleReady: () => lanClientRef.current?.toggleReady(),
             onSelectTeam: (teamId) => lanClientRef.current?.setTeam(teamId),
             onSendChat: (text) => lanClientRef.current?.sendChat(text),

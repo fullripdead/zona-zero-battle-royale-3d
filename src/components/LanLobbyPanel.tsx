@@ -184,7 +184,6 @@ export const LanLobbyPanel: React.FC<LanLobbyPanelProps> = ({
   }, [currentRoom, onRefreshRooms]);
 
   const localMember = currentRoom?.players.find((p) => p.id === localPlayerId);
-  const isPublicRoom = Boolean(currentRoom?.publicRoom);
   const isHost = Boolean(currentRoom && localPlayerId && currentRoom.hostId === localPlayerId);
   const allGuestsReady = Boolean(
     currentRoom && currentRoom.players.every((p) => p.isHost || p.ready)
@@ -210,10 +209,12 @@ export const LanLobbyPanel: React.FC<LanLobbyPanelProps> = ({
 
   if (currentRoom) {
     const directPairingCode = `${primaryLanIp}#${currentRoom.code}`;
-    const directInviteUrl =
-      typeof window !== 'undefined' && window.location.protocol === 'https:'
-        ? `${window.location.origin}/?sala=${currentRoom.code}`
-        : `${primaryLanOrigin}/?sala=${currentRoom.code}`;
+    const inviteBase = isOnlineServer
+      ? PUBLIC_ONLINE_SERVER_URL
+      : typeof window !== 'undefined' && window.location.protocol === 'https:'
+        ? window.location.origin
+        : primaryLanOrigin;
+    const directInviteUrl = `${inviteBase.replace(/\/+$/, '')}/?sala=${currentRoom.code}`;
 
     return (
       <div className="flex flex-col gap-3">
@@ -290,12 +291,7 @@ export const LanLobbyPanel: React.FC<LanLobbyPanelProps> = ({
         {/* Instrução direta e simples de como amigos entram */}
         <div className="flex flex-wrap items-center justify-between gap-2 rounded border border-white/10 bg-[#0D1117]/95 px-3.5 py-2 text-xs">
           <div className="text-zinc-300">
-            {isPublicRoom ? (
-              <>
-                <strong className="text-emerald-400">Sala pública online:</strong> quem abre o jogo
-                entra aqui sozinho. Qualquer jogador pode iniciar a partida.
-              </>
-            ) : isOnlineServer ? (
+            {isOnlineServer ? (
               <>
                 Amigos de qualquer lugar entram pelo{' '}
                 <strong className="text-emerald-400">Link de Convite</strong> ou digitando o código{' '}
@@ -390,7 +386,7 @@ export const LanLobbyPanel: React.FC<LanLobbyPanelProps> = ({
             </div>
 
             <div className="mt-2 flex flex-wrap items-center justify-between gap-3 border-t border-white/10 pt-3">
-              {!isHost && !isPublicRoom ? (
+              {!isHost ? (
                 <button
                   type="button"
                   onClick={onToggleReady}
@@ -408,17 +404,15 @@ export const LanLobbyPanel: React.FC<LanLobbyPanelProps> = ({
                   onClick={onStartMatch}
                   className="rounded bg-amber-500 px-8 py-2.5 font-display text-sm font-bold tracking-wider text-black hover:bg-amber-400"
                 >
-                  INICIAR PARTIDA LAN
+                  {isOnlineServer ? 'INICIAR PARTIDA ONLINE' : 'INICIAR PARTIDA LAN'}
                 </button>
               )}
               <span className="text-xs text-zinc-400">
-                {isPublicRoom
-                  ? 'Sala pública: qualquer jogador pode iniciar agora.'
-                  : isHost
-                    ? allGuestsReady
-                      ? 'Todos prontos! Pode iniciar a partida.'
-                      : 'Você pode iniciar agora ou aguardar os amigos entrarem.'
-                    : 'Aguardando o Host iniciar o salto...'}
+                {isHost
+                  ? allGuestsReady
+                    ? 'Todos prontos! Pode iniciar a partida.'
+                    : 'Você pode iniciar agora ou aguardar os amigos entrarem.'
+                  : 'Aguardando o Host iniciar o salto...'}
               </span>
             </div>
 
@@ -769,7 +763,7 @@ export const LanLobbyPanel: React.FC<LanLobbyPanelProps> = ({
                   ? 'Varrendo toda a rede Wi-Fi para encontrar salas abertas...'
                   : isOnlineServer
                     ? 'Nenhuma sala aberta agora. Crie uma sala ao lado ou peça o código de 4 dígitos para um amigo.'
-                    : 'Nenhuma sala encontrada ainda. Clique em "Jogar Online" para entrar na sala pública pela internet, crie uma sala ao lado ou clique em "Buscar Salas no Wi-Fi".'}
+                    : 'Nenhuma sala encontrada ainda. Clique em "Jogar Online" para ver as salas pela internet, crie uma sala ao lado ou clique em "Buscar Salas no Wi-Fi".'}
               </div>
             ) : (
               allDiscoveredRooms.map((r) => (
@@ -824,7 +818,7 @@ export const LanLobbyPanel: React.FC<LanLobbyPanelProps> = ({
         {/* Criar Sala */}
         <div className="flex flex-col gap-2.5 rounded border border-white/10 bg-[#0D1117]/95 p-3.5">
           <div className="font-display text-sm font-bold tracking-wider text-amber-400 uppercase">
-            Criar Nova Sala LAN
+            {isOnlineServer ? 'Criar Nova Sala Online' : 'Criar Nova Sala LAN'}
           </div>
           <div>
             <label className="mb-1 block text-[11px] font-semibold text-zinc-400">
@@ -935,7 +929,13 @@ export const LanLobbyPanel: React.FC<LanLobbyPanelProps> = ({
           </label>
 
           <p className="text-[11px] text-emerald-300/90">
-            Ao criar, <strong>sua máquina roda o servidor local (0 ms)</strong> e amigos no mesmo Wi-Fi conectam direto em P2P LAN sem lag de internet.
+            {isOnlineServer ? (
+              'Ao criar, a sala aparece para todos os jogadores conectados ao servidor online (navegador, APK e PC). Amigos entram pelo código ou pelo Link de Convite.'
+            ) : (
+              <>
+                Ao criar, <strong>sua máquina roda o servidor local (0 ms)</strong> e amigos no mesmo Wi-Fi conectam direto em P2P LAN sem lag de internet.
+              </>
+            )}
           </p>
 
           <button
@@ -945,7 +945,7 @@ export const LanLobbyPanel: React.FC<LanLobbyPanelProps> = ({
             }
             className="mt-1 rounded bg-amber-500 py-2.5 font-display text-sm font-bold tracking-wider text-black hover:bg-amber-400"
           >
-            CRIAR SALA LOCAL (HOST 0ms)
+            {isOnlineServer ? 'CRIAR SALA ONLINE' : 'CRIAR SALA LOCAL (HOST 0ms)'}
           </button>
         </div>
       </div>

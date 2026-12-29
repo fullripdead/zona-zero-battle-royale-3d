@@ -116,7 +116,8 @@ public class MainActivity extends Activity {
         settings.setSupportZoom(false);
         settings.setBuiltInZoomControls(false);
         settings.setDisplayZoomControls(false);
-        settings.setCacheMode(WebSettings.LOAD_DEFAULT);
+        // Sem cache HTTP: apos atualizar o APK o WebView sempre usa os arquivos novos.
+        settings.setCacheMode(WebSettings.LOAD_NO_CACHE);
 
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.LOLLIPOP) {
             settings.setMixedContentMode(WebSettings.MIXED_CONTENT_ALWAYS_ALLOW);
@@ -812,6 +813,7 @@ public class MainActivity extends Activity {
             String headers = "HTTP/1.1 200 OK\r\n"
                 + "Content-Type: " + mime + "\r\n"
                 + "Access-Control-Allow-Origin: *\r\n"
+                + "Cache-Control: no-store\r\n"
                 + "Content-Length: " + data.length + "\r\n"
                 + "Connection: close\r\n\r\n";
             out.write(headers.getBytes(StandardCharsets.UTF_8));

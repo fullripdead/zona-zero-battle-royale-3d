@@ -875,11 +875,6 @@ export class LanClient {
     return true;
   }
 
-  /** Entrada automática no servidor online: entra na sala pública aberta ou cria uma. */
-  public autoJoinPublicRoom(): void {
-    this.sendSignaling({ type: 'room:auto' }, true);
-  }
-
   public connectToServer(rawUrl: string | null, autoJoinCode?: string): boolean {
     // Preserva um Entrar em andamento quando o app troca de Host/transporte sozinho.
     const pendingJoin =
@@ -1108,6 +1103,13 @@ export class LanClient {
   }): void {
     this.teardownGuestP2p(false);
     this.teardownLocalHost(false);
+
+    // No servidor online a sala é criada no próprio servidor: aparece na lista para
+    // todos (navegador, APK e PC) e aceita jogadores sem depender de WebRTC.
+    if (isCloudSignalingUrl(this.getServerBaseUrl())) {
+      this.sendSignaling({ type: 'room:create', ...opts }, true);
+      return;
+    }
 
     const code = generateLocalRoomCode();
     const hostMgr = new LanRoomManager();
@@ -1688,7 +1690,7 @@ export class LanClient {
           }
           this.handleWsFailure();
         }
-      }, 2200);
+      }, 6000);
 
       ws.onopen = () => {
         if (this.ws !== ws || this.closedByUser) {
@@ -1998,7 +2000,9 @@ export class LanClient {
         }
         if (this.customServerBaseUrl && this.consecutiveFailures === 3) {
           this.lobbyHandlers.onError?.(
-            `Sem resposta do Host LAN em ${this.customServerBaseUrl}. Verifique se ambos os aparelhos estão no mesmo Wi-Fi.`
+            isCloudSignalingUrl(this.customServerBaseUrl)
+              ? 'Sem conexão com o servidor online. Verifique sua internet.'
+              : `Sem resposta do Host LAN em ${this.customServerBaseUrl}. Verifique se ambos os aparelhos estão no mesmo Wi-Fi.`
           );
         }
       }

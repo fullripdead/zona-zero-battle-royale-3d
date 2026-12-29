@@ -44,7 +44,7 @@ var RAILWAY_URL = process.env.RAILWAY_PUBLIC_DOMAIN
   : process.env.RAILWAY_STATIC_URL || "";
 var PUBLIC_URL = String(process.env.RENDER_EXTERNAL_URL || RAILWAY_URL || process.env.PUBLIC_URL || "").replace(/\/+$/, "");
 // APK publicado na aba Releases do GitHub (usado quando o arquivo nao esta na pasta local).
-var APK_RELEASE_URL = "https://github.com/fullripdead/zona-zero-battle-royale-3d/releases/download/v8.4.43/ZonaZero_v8.4.43_Android.apk";
+var APK_RELEASE_URL = "https://github.com/fullripdead/zona-zero-battle-royale-3d/releases/download/v8.4.44/ZonaZero_v8.4.44_Android.apk";
 function compareApkNamesDesc(a, b) {
   const pa = (a.match(/v([\d.]+)/) || ["", "0"])[1].split(".").map(Number);
   const pb = (b.match(/v([\d.]+)/) || ["", "0"])[1].split(".").map(Number);
@@ -588,11 +588,14 @@ async function bootstrap() {
           } else if (filePath.endsWith("sw.js")) {
             res.setHeader("Service-Worker-Allowed", "/");
             res.setHeader("Cache-Control", "no-cache, no-store, must-revalidate");
+          } else if (filePath.endsWith("index.html")) {
+            res.setHeader("Cache-Control", "no-store");
           }
         }
       })
     );
     app.get("*", (_req, res) => {
+      res.setHeader("Cache-Control", "no-store");
       res.sendFile(pathImport.join(distDir, "index.html"));
     });
   }

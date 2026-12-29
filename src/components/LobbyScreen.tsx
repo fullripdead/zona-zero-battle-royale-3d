@@ -178,7 +178,7 @@ export const LobbyScreen: React.FC<LobbyScreenProps> = ({
   const autoOpenedRoomRef = useRef(false);
   const isOnlineServer = isCloudSignalingUrl(lan.serverUrl);
 
-  // Ao entrar numa sala (inclusive na sala pública automática), abre a aba Multiplayer.
+  // Ao entrar numa sala, abre a aba Multiplayer.
   useEffect(() => {
     if (lan.currentRoom && !autoOpenedRoomRef.current) {
       autoOpenedRoomRef.current = true;
