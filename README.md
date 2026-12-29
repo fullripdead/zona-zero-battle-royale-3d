@@ -34,6 +34,7 @@ Como jogar com amigos à distância (plug and play, sem configurar nada):
 - O jogo conecta sozinho ao servidor online e entra na **Sala Pública Online** (ou cria uma se ainda não existir).
 - Todos que abrirem o jogo caem na mesma sala e se veem na lista de operadores. Qualquer jogador pode clicar em **INICIAR PARTIDA ONLINE**.
 - Quem abrir o jogo no meio de uma partida entra numa sala pública nova e espera os próximos jogadores.
+- **Cross-play:** navegador no PC, navegador no celular, APK Android e app de PC entram na mesma sala pública e jogam juntos, em qualquer combinação.
 
 Observações do plano gratuito do Railway: inclui US$ 5 de uso por mês (sem cartão) e até 0,5 GB de RAM; o servidor dorme após 5 a 10 minutos sem tráfego de saída, mas com jogadores conectados via WebSocket ele fica ativo. Instaladores e APKs não vão junto no deploy — publique-os na aba **Releases** do GitHub.
 

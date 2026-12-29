@@ -91,6 +91,10 @@ echo "[4/5] Compilando recursos Android, MainActivity.java e Dalvik bytecode (cl
 cp "$ROOT_DIR/public/pwa-192x192.png" "$BUILD_WORK/res/mipmap-xxxhdpi/ic_launcher.png"
 cp "$ROOT_DIR/android-native/res/values/strings.xml" "$BUILD_WORK/res/values/strings.xml"
 
+# Listas seguras para caminhos com espacos (ex.: pasta "jogo (1)").
+GEN_JAVA=()
+while IFS= read -r -d '' f; do GEN_JAVA+=("$f"); done < <(find "$BUILD_WORK/gen" -name "*.java" -print0)
+
 "$AAPT2" compile --dir "$BUILD_WORK/res" -o "$BUILD_WORK/compiled_res/resources.zip"
 
 "$AAPT2" link \
@@ -105,12 +109,20 @@ javac -encoding UTF-8 --release 11 \
   -cp "$ANDROID_JAR" \
   -d "$BUILD_WORK/classes" \
   "$ROOT_DIR/android-native/src/com/zonazero/battleroyale3d/MainActivity.java" \
-  $(find "$BUILD_WORK/gen" -name "*.java")
+  "${GEN_JAVA[@]}"
 
-"$D8" --lib "$ANDROID_JAR" \
+# Lista as classes geradas pelo javac (precisa ser depois do javac).
+CLASS_FILES=()
+while IFS= read -r -d '' f; do CLASS_FILES+=("$f"); done < <(find "$BUILD_WORK/classes" -name "*.class" -print0)
+
+# Chama o d8.jar direto pelo java: o d8.bat quebra quando a pasta do projeto tem
+# espacos no nome (ex.: "jogo (1)").
+java -Xmx1024M -Xss1m \
+  -cp "$TOOLS_DIR/build-tools/lib/d8.jar" com.android.tools.r8.D8 \
+  --lib "$ANDROID_JAR" \
   --min-api 21 \
   --output "$BUILD_WORK/dex" \
-  $(find "$BUILD_WORK/classes" -name "*.class")
+  "${CLASS_FILES[@]}"
 
 echo "[5/5] Empacotando ativos 3D (dist/), alinhando e assinando o APK..."
 if command -v python3 >/dev/null 2>&1 && python3 -c 'import sys' >/dev/null 2>&1; then
@@ -166,7 +178,9 @@ if [ ! -f "$KEYSTORE" ]; then
     -dname "CN=Zona Zero Battle Royale, OU=Mobile, O=FullRipDead, L=SP, S=SP, C=BR"
 fi
 
-"$APKSIGNER" sign \
+# Chama o apksigner.jar direto pelo java (apksigner.bat quebra com espacos no caminho).
+java -Xmx1024M -Xss1m \
+  -jar "$TOOLS_DIR/build-tools/lib/apksigner.jar" sign \
   --ks "$KEYSTORE" \
   --ks-key-alias zonazero \
   --ks-pass pass:zonazero123 \

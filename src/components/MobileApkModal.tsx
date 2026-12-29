@@ -48,9 +48,10 @@ export const MobileApkModal: React.FC<MobileApkModalProps> = ({ onClose }) => {
           </div>
 
           <p className="text-xs leading-relaxed text-zinc-300">
-            Versão completa e atualizada para celular Android em tela cheia (paisagem), com
-            controles touch personalizáveis, mira ao segurar/soltar, gráficos otimizados e
-            multiplayer LAN sincronizado com o PC.
+            Versão completa para celular Android em tela cheia (paisagem), com controles touch
+            personalizáveis, mira ao segurar/soltar e gráficos otimizados. Com internet, o app
+            entra sozinho na sala pública online e joga junto com quem está no navegador (PC ou
+            celular) e no app de PC: cross-play automático.
           </p>
 
           <a
@@ -75,8 +76,10 @@ export const MobileApkModal: React.FC<MobileApkModalProps> = ({ onClose }) => {
               <strong className="text-zinc-200">Instalar apps desconhecidos</strong> se solicitado.
             </li>
             <li>
-              <strong className="text-zinc-200">3.</strong> Abra o aplicativo e personalize sua HUD
-              em <strong className="text-zinc-200">Configurações → Mobile &amp; HUD</strong>.
+              <strong className="text-zinc-200">3.</strong> Abra o aplicativo com internet: ele
+              conecta sozinho ao servidor online e entra na mesma sala pública dos jogadores do
+              navegador e do PC. A HUD touch pode ser ajustada em{' '}
+              <strong className="text-zinc-200">Configurações → Mobile &amp; HUD</strong>.
             </li>
           </ol>
         </div>
