@@ -28,11 +28,12 @@ O jogo está publicado de graça no **Railway** em:
 
 O repositório já contém o `Dockerfile` que instala, compila e inicia o servidor sozinho (Express + WebSocket na mesma porta). Qualquer `git push` na branch `main` gera um novo deploy automático. Para publicar em outra conta do Railway: entre em [railway.com](https://railway.com) com o GitHub, clique em **New Project → Deploy from GitHub repo**, escolha `zona-zero-battle-royale-3d` e gere um domínio em **Settings → Networking → Generate Domain**.
 
-Como jogar com amigos à distância:
+Como jogar com amigos à distância (plug and play, sem configurar nada):
 
-- Todos abrem o endereço `https://zona-zero-battle-royale-3d-production.up.railway.app` no navegador (PC ou celular).
-- Um jogador abre a aba **Online / LAN**, cria uma sala e envia o **Link de Convite** ou o **código de 4 dígitos**.
-- Os amigos entram pelo link ou digitam o código no mesmo site.
+- Todos abrem o endereço `https://zona-zero-battle-royale-3d-production.up.railway.app` no navegador (PC ou celular), ou abrem o jogo instalado com internet.
+- O jogo conecta sozinho ao servidor online e entra na **Sala Pública Online** (ou cria uma se ainda não existir).
+- Todos que abrirem o jogo caem na mesma sala e se veem na lista de operadores. Qualquer jogador pode clicar em **INICIAR PARTIDA ONLINE**.
+- Quem abrir o jogo no meio de uma partida entra numa sala pública nova e espera os próximos jogadores.
 
 Observações do plano gratuito do Railway: inclui US$ 5 de uso por mês (sem cartão) e até 0,5 GB de RAM; o servidor dorme após 5 a 10 minutos sem tráfego de saída, mas com jogadores conectados via WebSocket ele fica ativo. Instaladores e APKs não vão junto no deploy — publique-os na aba **Releases** do GitHub.
 

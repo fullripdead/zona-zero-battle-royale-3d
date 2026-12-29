@@ -31,6 +31,7 @@ import {
 import {
   extractRoomCode,
   getRecentLanHosts,
+  isCloudSignalingUrl,
   LanClient,
   LanDiscoveredPeer,
   LanTransportMode,
@@ -54,6 +55,9 @@ import {
   LanRoomState,
   LanRoomSummary,
 } from './game/types';
+
+// Servidor público usado automaticamente pelo app instalado (PC/Android) quando há internet.
+const DEFAULT_ONLINE_SERVER_URL = 'https://zona-zero-battle-royale-3d-production.up.railway.app';
 
 const INITIAL_HUD: HudSnapshot = {
   phase: 'LOBBY',
@@ -218,6 +222,8 @@ export default function App() {
     return { sala: sala.length === 4 ? sala : null, host: host || null };
   }).current();
   const pendingAutoJoinRef = useRef<string | null>(initialQuery.sala);
+  // Verdadeiro quando o jogador saiu da sala de propósito: não entra sozinho de novo.
+  const autoJoinCancelledRef = useRef(false);
 
   const [lanConnected, setLanConnected] = useState(false);
   const [lanTransport, setLanTransport] = useState<LanTransportMode>('ws');
@@ -465,8 +471,15 @@ export default function App() {
           setLanError(null);
           if (pendingAutoJoinRef.current) {
             const code = pendingAutoJoinRef.current;
-                          pendingAutoJoinRef.current = null;
-              lan.joinRoom(code);
+            pendingAutoJoinRef.current = null;
+            lan.joinRoom(code);
+          } else if (
+            !autoJoinCancelledRef.current &&
+            !initialQuery.host &&
+            isCloudSignalingUrl(lan.getServerBaseUrl())
+          ) {
+            // Plug and play: no servidor online, entra na sala pública sozinho.
+            lan.autoJoinPublicRoom();
           }
         }
       },
@@ -497,6 +510,31 @@ export default function App() {
       setLanServerUrl(lan.getServerBaseUrl());
       setLanIsCustomServer(lan.isUsingCustomServer());
     } else {
+      // App instalado (PC/Android) rodando em localhost: se houver internet, usa o servidor
+      // público sozinho. Sem internet, fica no servidor local (LAN offline).
+      const localShell =
+        !import.meta.env.DEV &&
+        !isCloudSignalingUrl(window.location.origin) &&
+        typeof navigator !== 'undefined' &&
+        navigator.onLine !== false;
+      if (localShell) {
+        try {
+          const ctrl = new AbortController();
+          const timer = window.setTimeout(() => ctrl.abort(), 2500);
+          const resp = await fetch(`${DEFAULT_ONLINE_SERVER_URL}/api/ping`, {
+            signal: ctrl.signal,
+            cache: 'no-store',
+          });
+          clearTimeout(timer);
+          if (resp.ok && !cancelled) {
+            lan.setServerBase(DEFAULT_ONLINE_SERVER_URL);
+            setLanServerUrl(lan.getServerBaseUrl());
+            setLanIsCustomServer(lan.isUsingCustomServer());
+          }
+        } catch {
+          // Offline ou servidor fora do ar: segue no servidor local.
+        }
+      }
       const initialLook = getCareerAppearance(initialCareer);
       lan.connect(
         initialCareer.playerName,
@@ -819,7 +857,10 @@ export default function App() {
             },
             onCreateRoom: (opts) => lanClientRef.current?.createRoom(opts),
             onJoinRoom: (code, targetHostUrl) => void handleSmartJoinRoom(code, targetHostUrl),
-            onLeaveRoom: () => lanClientRef.current?.leaveRoom(),
+            onLeaveRoom: () => {
+              autoJoinCancelledRef.current = true;
+              lanClientRef.current?.leaveRoom();
+            },
             onToggleReady: () => lanClientRef.current?.toggleReady(),
             onSelectTeam: (teamId) => lanClientRef.current?.setTeam(teamId),
             onSendChat: (text) => lanClientRef.current?.sendChat(text),

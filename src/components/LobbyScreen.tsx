@@ -21,7 +21,11 @@ import {
   LanRoomSummary,
   WeaponCategory,
 } from '../game/types';
-import { LanDiscoveredPeer, LanTransportMode } from '../game/net/LanClient';
+import {
+  isCloudSignalingUrl,
+  LanDiscoveredPeer,
+  LanTransportMode,
+} from '../game/net/LanClient';
 import { APP_VERSION } from '../version';
 import { isTouchDeviceDetected } from '../game/mobileHudConfig';
 import { LanLobbyPanel } from './LanLobbyPanel';
@@ -171,6 +175,18 @@ export const LobbyScreen: React.FC<LobbyScreenProps> = ({
   const [tab, setTab] = useState<'deploy' | 'lan' | 'custom' | 'arsenal' | 'controls' | 'tips'>(initialTab);
   const [weaponFilter, setWeaponFilter] = useState<'all' | WeaponCategory>('all');
   const autoScannedOnLanOpenRef = useRef(false);
+  const autoOpenedRoomRef = useRef(false);
+  const isOnlineServer = isCloudSignalingUrl(lan.serverUrl);
+
+  // Ao entrar numa sala (inclusive na sala pública automática), abre a aba Multiplayer.
+  useEffect(() => {
+    if (lan.currentRoom && !autoOpenedRoomRef.current) {
+      autoOpenedRoomRef.current = true;
+      setTab('lan');
+    } else if (!lan.currentRoom) {
+      autoOpenedRoomRef.current = false;
+    }
+  }, [lan.currentRoom]);
   const isPcClient = !isTouchDeviceDetected();
 
   // Dispara busca automática de salas na rede local ao abrir a aba Multiplayer LAN
@@ -233,7 +249,12 @@ export const LobbyScreen: React.FC<LobbyScreenProps> = ({
             {(
               [
                 ['deploy', 'Combate'],
-                ['lan', totalOpenLanRooms > 0 ? `Multiplayer LAN (${totalOpenLanRooms})` : 'Multiplayer LAN'],
+                [
+                  'lan',
+                  `${isOnlineServer ? 'Multiplayer Online' : 'Multiplayer LAN'}${
+                    totalOpenLanRooms > 0 ? ` (${totalOpenLanRooms})` : ''
+                  }`,
+                ],
                 ['custom', 'Operador'],
                 ['arsenal', `Arsenal (${WEAPON_IDS.length})`],
                 ['controls', 'Controles'],

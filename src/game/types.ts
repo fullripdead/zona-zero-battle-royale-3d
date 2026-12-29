@@ -772,6 +772,8 @@ export interface LanRoomSummary {
   tdmTeamSize?: number;
   /** Friendly Fire da sala online. */
   friendlyFire?: boolean;
+  /** Sala pública online: entrada automática para quem abre o jogo. */
+  publicRoom?: boolean;
   playerCount: number;
   maxPlayers: number;
   status: 'LOBBY' | 'IN_MATCH';

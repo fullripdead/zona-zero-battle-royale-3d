@@ -183,6 +183,7 @@ export const LanLobbyPanel: React.FC<LanLobbyPanelProps> = ({
   }, [currentRoom, onRefreshRooms]);
 
   const localMember = currentRoom?.players.find((p) => p.id === localPlayerId);
+  const isPublicRoom = Boolean(currentRoom?.publicRoom);
   const isHost = Boolean(currentRoom && localPlayerId && currentRoom.hostId === localPlayerId);
   const allGuestsReady = Boolean(
     currentRoom && currentRoom.players.every((p) => p.isHost || p.ready)
@@ -288,7 +289,12 @@ export const LanLobbyPanel: React.FC<LanLobbyPanelProps> = ({
         {/* Instrução direta e simples de como amigos entram */}
         <div className="flex flex-wrap items-center justify-between gap-2 rounded border border-white/10 bg-[#0D1117]/95 px-3.5 py-2 text-xs">
           <div className="text-zinc-300">
-            {isOnlineServer ? (
+            {isPublicRoom ? (
+              <>
+                <strong className="text-emerald-400">Sala pública online:</strong> quem abre o jogo
+                entra aqui sozinho. Qualquer jogador pode iniciar a partida.
+              </>
+            ) : isOnlineServer ? (
               <>
                 Amigos de qualquer lugar entram pelo{' '}
                 <strong className="text-emerald-400">Link de Convite</strong> ou digitando o código{' '}
@@ -383,7 +389,7 @@ export const LanLobbyPanel: React.FC<LanLobbyPanelProps> = ({
             </div>
 
             <div className="mt-2 flex flex-wrap items-center justify-between gap-3 border-t border-white/10 pt-3">
-              {!isHost ? (
+              {!isHost && !isPublicRoom ? (
                 <button
                   type="button"
                   onClick={onToggleReady}
@@ -405,11 +411,13 @@ export const LanLobbyPanel: React.FC<LanLobbyPanelProps> = ({
                 </button>
               )}
               <span className="text-xs text-zinc-400">
-                {isHost
-                  ? allGuestsReady
-                    ? 'Todos prontos! Pode iniciar a partida.'
-                    : 'Você pode iniciar agora ou aguardar os amigos entrarem.'
-                  : 'Aguardando o Host iniciar o salto...'}
+                {isPublicRoom
+                  ? 'Sala pública: qualquer jogador pode iniciar agora.'
+                  : isHost
+                    ? allGuestsReady
+                      ? 'Todos prontos! Pode iniciar a partida.'
+                      : 'Você pode iniciar agora ou aguardar os amigos entrarem.'
+                    : 'Aguardando o Host iniciar o salto...'}
               </span>
             </div>
 

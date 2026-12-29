@@ -534,6 +534,8 @@ interface ServerRoom {
   name: string;
   hostId: string;
   p2pHost?: boolean;
+  /** Sala pública online (plug and play): quem abre o jogo entra nela sozinho. */
+  publicRoom?: boolean;
   mode: 'solo' | 'duos' | 'squad';
   difficulty: 'easy' | 'normal' | 'hard';
   fillWithBots: boolean;
@@ -913,6 +915,7 @@ export class LanRoomManager {
       maxPlayers: number;
       status: 'LOBBY' | 'IN_MATCH';
       p2pHost?: boolean;
+      publicRoom?: boolean;
     }> = [];
     for (const r of this.rooms.values()) {
       const host = r.players.get(r.hostId);
@@ -930,6 +933,7 @@ export class LanRoomManager {
         maxPlayers: r.maxPlayers,
         status: r.status,
         p2pHost: r.p2pHost,
+        publicRoom: r.publicRoom,
       });
     }
     return list;
@@ -1108,6 +1112,54 @@ export class LanRoomManager {
       return;
     }
 
+    if (type === 'room:auto') {
+      // Entrada automática (plug and play): entra na sala pública aberta ou cria uma.
+      const current = session.roomCode ? this.rooms.get(session.roomCode) : null;
+      if (current && current.players.has(session.id)) {
+        sendJson(session.ws, { type: 'room:state', room: this.buildRoomStatePayload(current) });
+        return;
+      }
+      let target: ServerRoom | null = null;
+      for (const r of this.rooms.values()) {
+        if (r.publicRoom && r.status === 'LOBBY' && r.players.size < r.maxPlayers) {
+          target = r;
+          break;
+        }
+      }
+      if (target) {
+        this.leaveCurrentRoom(session);
+        this.addPlayerToRoom(target, session, false);
+        this.broadcastRoomState(target);
+        this.broadcastRoomsList();
+        return;
+      }
+      this.leaveCurrentRoom(session);
+      const code = makeRoomCode(this.rooms);
+      const room: ServerRoom = {
+        code,
+        name: 'Sala Pública Online',
+        hostId: session.id,
+        p2pHost: false,
+        publicRoom: true,
+        mode: 'solo',
+        difficulty: 'normal',
+        fillWithBots: true,
+        friendlyFire: false,
+        tdm: false,
+        tdmTeamSize: 0,
+        tdmArenaIndex: 0,
+        maxPlayers: 24,
+        status: 'LOBBY',
+        players: new Map(),
+        match: null,
+      };
+      this.addPlayerToRoom(room, session, true);
+      this.rooms.set(code, room);
+      this.broadcastRoomState(room);
+      this.broadcastRoomsList();
+      return;
+    }
+
     if (type === 'room:create') {
       this.leaveCurrentRoom(session);
       const forcedRaw = typeof msg.forcedCode === 'string' ? msg.forcedCode.trim().toUpperCase().replace(/[^A-Z0-9]/g, '').slice(0, 4) : '';
@@ -1278,7 +1330,8 @@ export class LanRoomManager {
 
     if (type === 'room:start') {
       const room = session.roomCode ? this.rooms.get(session.roomCode) : null;
-      if (!room || room.hostId !== session.id) return;
+      // Na sala pública qualquer jogador pode iniciar (não depende de um único host).
+      if (!room || (room.hostId !== session.id && !room.publicRoom)) return;
       if (room.tdm && !room.fillWithBots && room.players.size < 2) {
         sendJson(session.ws, {
           type: 'error',
@@ -4399,6 +4452,7 @@ export class LanRoomManager {
             ? 2
             : 1,
       status: room.status,
+      publicRoom: Boolean(room.publicRoom),
       players,
     };
   }

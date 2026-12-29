@@ -855,10 +855,8 @@ export class LanClient {
     return Boolean(this.customServerBaseUrl);
   }
 
-  public connectToServer(rawUrl: string | null, autoJoinCode?: string): boolean {
-    // Preserva um Entrar em andamento quando o app troca de Host/transporte sozinho.
-    const pendingJoin =
-      autoJoinCode && autoJoinCode.length === 4 ? autoJoinCode : this.pendingJoinCode;
+  /** Define o servidor usado nas conexões, sem reconectar na hora. */
+  public setServerBase(rawUrl: string | null): boolean {
     let nextBase: string | null = null;
     if (rawUrl && rawUrl.trim()) {
       nextBase = normalizeLanServerUrl(rawUrl);
@@ -871,6 +869,19 @@ export class LanClient {
       localStorage.removeItem(LAST_LAN_HOST_STORAGE_KEY);
     }
     this.customServerBaseUrl = nextBase;
+    return true;
+  }
+
+  /** Entrada automática no servidor online: entra na sala pública aberta ou cria uma. */
+  public autoJoinPublicRoom(): void {
+    this.sendSignaling({ type: 'room:auto' }, true);
+  }
+
+  public connectToServer(rawUrl: string | null, autoJoinCode?: string): boolean {
+    // Preserva um Entrar em andamento quando o app troca de Host/transporte sozinho.
+    const pendingJoin =
+      autoJoinCode && autoJoinCode.length === 4 ? autoJoinCode : this.pendingJoinCode;
+    if (!this.setServerBase(rawUrl)) return false;
     this.disconnect(false);
     this.sessionId = null;
     this.signalingPlayerId = null;
