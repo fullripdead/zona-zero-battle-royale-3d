@@ -20,6 +20,24 @@ npm run build
 
 ---
 
+## Jogar Online pela Internet (servidor gratuito)
+
+O jogo tem servidor próprio (Express + WebSocket) pronto para hospedar de graça no **Render**:
+
+1. Acesse [dashboard.render.com/blueprints](https://dashboard.render.com/blueprints) e entre com sua conta do GitHub.
+2. Clique em **New Blueprint Instance** e escolha o repositório `zona-zero-battle-royale-3d`.
+3. Clique em **Apply**. O Render lê o arquivo `render.yaml`, instala, compila e publica em `https://SEU-SERVICO.onrender.com`.
+
+Como jogar com amigos à distância:
+
+- Todos abrem o endereço `https://SEU-SERVICO.onrender.com` no navegador (PC ou celular).
+- Um jogador abre a aba **Online / LAN**, cria uma sala e envia o **Link de Convite** ou o **código de 4 dígitos**.
+- Os amigos entram pelo link ou digitam o código no mesmo site.
+
+Observações do plano gratuito do Render: o servidor dorme após 15 minutos sem ninguém conectado e leva cerca de 1 minuto para acordar no próximo acesso; com jogadores conectados ele fica ativo. Instaladores e APKs não vão junto no deploy — publique-os na aba **Releases** do GitHub.
+
+---
+
 ## Estrutura de Pastas
 
 ```text

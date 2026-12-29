@@ -1,0 +1,16 @@
+# Hospedagem gratuita do Zona Zero no Render (servidor Online + LAN + WebSocket).
+# Como usar: https://dashboard.render.com/blueprints -> New Blueprint Instance -> escolha este repositorio.
+services:
+  - type: web
+    name: zona-zero-battle-royale-3d
+    runtime: node
+    plan: free
+    region: oregon
+    branch: main
+    autoDeploy: true
+    buildCommand: npm install --legacy-peer-deps --include=dev && npm run desktop:build && rm -f dist/*.apk
+    startCommand: NODE_ENV=production node dist-server/server.cjs
+    healthCheckPath: /api/ping
+    envVars:
+      - key: NODE_VERSION
+        value: 22.14.0

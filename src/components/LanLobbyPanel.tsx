@@ -126,7 +126,8 @@ export const LanLobbyPanel: React.FC<LanLobbyPanelProps> = ({
     return serverUrl.replace(/\/+$/, '');
   }, [isCustomServer, lanUrls, serverUrl]);
 
-  const isCloudDiscovery = useMemo(() => isCloudSignalingUrl(serverUrl), [serverUrl]);
+  // Servidor publico (ex.: hospedado no Render): acesso pela internet, sem rede local.
+  const isOnlineServer = useMemo(() => isCloudSignalingUrl(serverUrl), [serverUrl]);
 
   // Une as salas do Host atual + todas as salas descobertas automaticamente via UDP/Multicast/Scan /24
   const allDiscoveredRooms = useMemo(() => {
@@ -287,12 +288,25 @@ export const LanLobbyPanel: React.FC<LanLobbyPanelProps> = ({
         {/* Instrução direta e simples de como amigos entram */}
         <div className="flex flex-wrap items-center justify-between gap-2 rounded border border-white/10 bg-[#0D1117]/95 px-3.5 py-2 text-xs">
           <div className="text-zinc-300">
-            Amigos no mesmo Wi-Fi veem esta sala automaticamente em{' '}
-            <strong className="text-emerald-400">Salas Disponíveis</strong>, ou podem digitar apenas{' '}
-            <span className="rounded bg-zinc-900 px-1.5 py-0.5 font-mono-tabular font-bold text-amber-300">
-              {currentRoom.code}
-            </span>{' '}
-            (ou <span className="font-mono-tabular text-zinc-200">{directPairingCode}</span>).
+            {isOnlineServer ? (
+              <>
+                Amigos de qualquer lugar entram pelo{' '}
+                <strong className="text-emerald-400">Link de Convite</strong> ou digitando o código{' '}
+                <span className="rounded bg-zinc-900 px-1.5 py-0.5 font-mono-tabular font-bold text-amber-300">
+                  {currentRoom.code}
+                </span>{' '}
+                no mesmo site.
+              </>
+            ) : (
+              <>
+                Amigos no mesmo Wi-Fi veem esta sala automaticamente em{' '}
+                <strong className="text-emerald-400">Salas Disponíveis</strong>, ou podem digitar apenas{' '}
+                <span className="rounded bg-zinc-900 px-1.5 py-0.5 font-mono-tabular font-bold text-amber-300">
+                  {currentRoom.code}
+                </span>{' '}
+                (ou <span className="font-mono-tabular text-zinc-200">{directPairingCode}</span>).
+              </>
+            )}
           </div>
           {lanUrls.length > 1 && (
             <div className="font-mono-tabular text-[11px] text-zinc-500">
@@ -522,35 +536,35 @@ export const LanLobbyPanel: React.FC<LanLobbyPanelProps> = ({
             />
             <span className="font-display text-sm font-bold tracking-wider text-white uppercase">
               {connected
-                ? isCloudDiscovery
-                  ? 'Servidor Local Pronto'
+                ? isOnlineServer
+                  ? 'Servidor Online Conectado'
                   : 'LAN Conectada'
-                : 'Preparando Rede Local...'}
+                : isOnlineServer
+                  ? 'Conectando ao Servidor Online...'
+                  : 'Preparando Rede Local...'}
             </span>
             {connected && (
               <>
                 <span
                   className={`rounded border border-white/10 bg-zinc-950 px-2 py-0.5 font-mono-tabular text-xs font-bold ${getPingColorClass(
-                    isCloudDiscovery ? 0 : pingMs
+                    pingMs
                   )}`}
                 >
-                  {isCloudDiscovery ? '0 ms' : `${pingMs} ms`}
+                  {pingMs} ms
                 </span>
                 <span className="rounded bg-emerald-500/15 px-2 py-0.5 font-mono-tabular text-[10px] font-bold text-emerald-300">
-                  {isCloudDiscovery ? 'HOST LOCAL + P2P LAN' : getTransportLabel(transport)}
+                  {isOnlineServer ? 'SERVIDOR ONLINE (INTERNET)' : getTransportLabel(transport)}
                 </span>
               </>
             )}
             <span className="font-mono-tabular text-xs text-zinc-400">
-              {isCloudDiscovery ? 'Rede:' : 'IP:'}{' '}
-              <strong className="text-amber-400">
-                {isCloudDiscovery ? 'Wi-Fi / LAN Direto' : primaryLanIp}
-              </strong>
+              {isOnlineServer ? 'Servidor:' : 'IP:'}{' '}
+              <strong className="text-amber-400">{primaryLanIp}</strong>
             </span>
           </div>
 
           <div className="flex flex-wrap items-center gap-2">
-            {onScanWifiLan && (
+            {onScanWifiLan && !isOnlineServer && (
               <button
                 type="button"
                 disabled={scanningLan}
@@ -562,10 +576,10 @@ export const LanLobbyPanel: React.FC<LanLobbyPanelProps> = ({
             )}
             <button
               type="button"
-              onClick={() => copyText(primaryLanIp, 'ip')}
+              onClick={() => copyText(isOnlineServer ? primaryLanOrigin : primaryLanIp, 'ip')}
               className="rounded border border-amber-500/40 bg-amber-500/10 px-2.5 py-1.5 font-mono-tabular text-xs font-semibold text-amber-300 hover:bg-amber-500/20"
             >
-              {copiedKey === 'ip' ? 'Copiado!' : 'Copiar IP'}
+              {copiedKey === 'ip' ? 'Copiado!' : isOnlineServer ? 'Copiar Endereço' : 'Copiar IP'}
             </button>
             <button
               type="button"
@@ -610,12 +624,16 @@ export const LanLobbyPanel: React.FC<LanLobbyPanelProps> = ({
           }}
           className="flex flex-wrap items-center gap-2 border-t border-white/10 pt-2"
         >
-          <span className="text-[11px] font-semibold text-zinc-400 uppercase">Host LAN:</span>
+          <span className="text-[11px] font-semibold text-zinc-400 uppercase">Host:</span>
           <input
             type="text"
             value={customHostInput}
             onChange={(e) => setCustomHostInput(e.target.value)}
-            placeholder="IP do amigo (ex: 192.168.1.15 ou 192.168.1.15#A7K2)"
+            placeholder={
+              isOnlineServer
+                ? 'URL do servidor online (ex: https://zona-zero.onrender.com ou https://...onrender.com#A7K2)'
+                : 'IP do amigo (ex: 192.168.1.15 ou 192.168.1.15#A7K2)'
+            }
             className="min-w-[200px] flex-1 rounded border border-white/15 bg-zinc-950 px-2.5 py-1.5 font-mono-tabular text-xs text-white focus:border-amber-500 focus:outline-none"
           />
           <button
@@ -731,7 +749,9 @@ export const LanLobbyPanel: React.FC<LanLobbyPanelProps> = ({
               <div className="rounded border border-white/5 bg-zinc-950/60 p-4 text-center text-xs text-zinc-400">
                 {scanningLan
                   ? 'Varrendo toda a rede Wi-Fi para encontrar salas abertas...'
-                  : 'Nenhuma sala encontrada ainda. Crie uma sala ao lado ou clique em "Buscar Salas no Wi-Fi".'}
+                  : isOnlineServer
+                    ? 'Nenhuma sala aberta agora. Crie uma sala ao lado ou peça o código de 4 dígitos para um amigo.'
+                    : 'Nenhuma sala encontrada ainda. Crie uma sala ao lado ou clique em "Buscar Salas no Wi-Fi".'}
               </div>
             ) : (
               allDiscoveredRooms.map((r) => (

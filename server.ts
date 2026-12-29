@@ -27,6 +27,26 @@ var activePort = PORT;
 var IS_PROD = process.env.NODE_ENV === "production";
 var LAN_DISCOVERY_PORT = 41234;
 var LAN_MULTICAST_ADDR = "239.255.77.77";
+// Hospedagem em nuvem (Render, Fly, Railway, Koyeb...): sem descoberta UDP na rede local.
+var IS_CLOUD_HOST = Boolean(
+  process.env.RENDER ||
+  process.env.RENDER_EXTERNAL_URL ||
+  process.env.FLY_APP_NAME ||
+  process.env.RAILWAY_ENVIRONMENT ||
+  process.env.KOYEB_APP ||
+  process.env.PUBLIC_URL
+);
+var PUBLIC_URL = String(process.env.RENDER_EXTERNAL_URL || process.env.PUBLIC_URL || "").replace(/\/+$/, "");
+function compareApkNamesDesc(a, b) {
+  const pa = (a.match(/v([\d.]+)/) || ["", "0"])[1].split(".").map(Number);
+  const pb = (b.match(/v([\d.]+)/) || ["", "0"])[1].split(".").map(Number);
+  const len = Math.max(pa.length, pb.length);
+  for (let i = 0; i < len; i++) {
+    const d = (pb[i] || 0) - (pa[i] || 0);
+    if (d !== 0) return d;
+  }
+  return 0;
+}
 var SERVER_INSTANCE_ID = `srv_${Math.random().toString(36).slice(2, 10)}`;
 var SERVER_HOSTNAME = osImport.hostname().slice(0, 28) || "Host-LAN";
 function scoreLanInterface(ifaceName, ip) {
@@ -357,7 +377,9 @@ async function bootstrap() {
   });
   const lanManager = new LanRoomManager();
   const lanPeers = /* @__PURE__ */ new Map();
-  const discovery = startLanUdpDiscovery(lanManager, lanPeers);
+  const discovery = IS_CLOUD_HOST
+    ? { triggerBeacon: () => {}, sendProbe: () => {} }
+    : startLanUdpDiscovery(lanManager, lanPeers);
   lanManager.setOnRoomsChanged(() => discovery.triggerBeacon());
   const wss = new WebSocketServer({ noServer: true, perMessageDeflate: false });
   server.on("upgrade", (req, socket, head) => {
@@ -402,6 +424,16 @@ async function bootstrap() {
     }
   });
   app.post("/api/lan-scan", async (_req, res) => {
+    // Na nuvem nao existe rede local para varrer: responde na hora com as salas atuais.
+    if (IS_CLOUD_HOST) {
+      res.json({
+        instanceId: SERVER_INSTANCE_ID,
+        hostname: SERVER_HOSTNAME,
+        peers: [],
+        rooms: lanManager.getRoomSummaries()
+      });
+      return;
+    }
     try {
       const found = await scanLocalSubnetsOnServer(lanPeers, discovery);
       res.json({
@@ -442,6 +474,8 @@ async function bootstrap() {
       hostname: SERVER_HOSTNAME,
       port: activePort,
       wsPath: "/ws/lan",
+      hosted: IS_CLOUD_HOST,
+      publicUrl: PUBLIC_URL || null,
       addresses: ips,
       urls,
       peers,
@@ -449,22 +483,36 @@ async function bootstrap() {
     });
   });
   app.get("/api/download-apk", (_req, res) => {
-    const fileName = "ZonaZero_v2.9.0_Android.apk";
     const resourcesPath = process.resourcesPath;
     const distDir = process.env.STATIC_DIST_DIR ? pathImport.resolve(process.env.STATIC_DIST_DIR) : null;
-    const candidates = [
-      pathImport.resolve(process.cwd(), fileName),
-      pathImport.resolve(process.cwd(), "public", fileName),
-      pathImport.resolve(process.cwd(), "dist", fileName),
-      distDir ? pathImport.join(distDir, fileName) : null,
-      distDir ? pathImport.join(distDir, "..", "public", fileName) : null,
-      resourcesPath ? pathImport.join(resourcesPath, "app", "public", fileName) : null,
-      resourcesPath ? pathImport.join(resourcesPath, "app", "dist", fileName) : null
+    const dirs = [
+      pathImport.resolve(process.cwd()),
+      pathImport.resolve(process.cwd(), "public"),
+      pathImport.resolve(process.cwd(), "dist"),
+      distDir,
+      distDir ? pathImport.join(distDir, "..", "public") : null,
+      resourcesPath ? pathImport.join(resourcesPath, "app", "public") : null,
+      resourcesPath ? pathImport.join(resourcesPath, "app", "dist") : null
     ].filter((p) => Boolean(p));
-    const apkPath = candidates.find((p) => fsImport.existsSync(p));
+    // Sempre entrega o APK mais recente que existir na pasta (nunca mais um nome fixo antigo).
+    let apkPath = null;
+    let fileName = null;
+    for (const dir of dirs) {
+      let names = [];
+      try {
+        names = fsImport.readdirSync(dir).filter((n) => /^ZonaZero_v[\d.]+_Android\.apk$/i.test(n));
+      } catch {
+        continue;
+      }
+      if (names.length === 0) continue;
+      names.sort(compareApkNamesDesc);
+      apkPath = pathImport.join(dir, names[0]);
+      fileName = names[0];
+      break;
+    }
     res.setHeader("Content-Type", "application/vnd.android.package-archive");
-    if (!apkPath) {
-      res.status(404).send("Arquivo APK n\xE3o encontrado.");
+    if (!apkPath || !fileName) {
+      res.status(404).send("Nenhum APK disponivel neste servidor. Baixe o APK na aba Releases do GitHub.");
       return;
     }
     res.download(apkPath, fileName, (err) => {
@@ -544,7 +592,11 @@ async function bootstrap() {
     const addr = server.address();
     if (addr && typeof addr === "object") activePort = addr.port;
     const urls = getLanIpv4Addresses().map((ip) => `http://${ip}:${activePort}`);
-    console.log(`[ZONA ZERO LAN DIRETA] Servidor LAN ativo na porta ${activePort} (UDP Discovery ${LAN_DISCOVERY_PORT})`);
+    if (IS_CLOUD_HOST) {
+      console.log(`[ZONA ZERO ONLINE] Servidor online ativo na porta ${activePort}${PUBLIC_URL ? ` (${PUBLIC_URL})` : ""}`);
+    } else {
+      console.log(`[ZONA ZERO LAN DIRETA] Servidor LAN ativo na porta ${activePort} (UDP Discovery ${LAN_DISCOVERY_PORT})`);
+    }
     if (urls.length > 0) {
       console.log(`[ZONA ZERO LAN DIRETA] IPs na rede local: ${urls.join(", ")}`);
     }
